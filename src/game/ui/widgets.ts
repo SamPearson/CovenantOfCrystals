@@ -11,6 +11,7 @@
 import Phaser from 'phaser'
 import { THEME, hexColor, colorHex } from './theme'
 import { roundedFaceTextureKey } from './textures'
+import { register, defaultId } from './test-registry'
 
 export interface UiTextOpts {
   size?: keyof typeof THEME.fonts.size
@@ -153,6 +154,8 @@ export function makeButton(
     color?: number
     labelColor?: string
     fontSize?: keyof typeof THEME.fonts.size
+    /** Automation ID for window.__ui (defaults to `{scene}.button.{slug(label)}`). */
+    testId?: string
   } = {},
   parent?: Phaser.GameObjects.Container,
 ): Button {
@@ -201,6 +204,19 @@ export function makeButton(
     })
 
   applyDisabled()
+
+  register(
+    {
+      id: opts.testId ?? defaultId(scene, 'button', label),
+      kind: 'button',
+      label,
+      sceneKey: scene.sys.settings.key,
+      invoke: () => {
+        if (!disabled) onClick()
+      },
+    },
+    container,
+  )
 
   return {
     container,

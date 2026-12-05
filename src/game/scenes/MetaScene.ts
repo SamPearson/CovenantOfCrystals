@@ -137,7 +137,7 @@ export class MetaScene extends Phaser.Scene {
       8,
       'Start Run',
       () => this.scene.start('RunScene'),
-      { width: 150, height: 32 },
+      { width: 150, height: 32, testId: 'MetaScene.button.start-run' },
     )
     makeButton(
       this,
