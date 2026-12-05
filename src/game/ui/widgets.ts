@@ -321,6 +321,7 @@ export interface ScrollRegion {
    * Interactive transparent rect covering the viewport (top stack of `container`).
    * Content children are baked into the viewport texture and never receive pointer
    * events, so hover tooltips listen here and map positions with `worldToContentY`.
+   * Clicks are delegated to interactive children (buttons) via hit-testing.
    */
   layer: Phaser.GameObjects.Rectangle
   /** Current vertical scroll offset (0 at top, negative when scrolled down). */
@@ -334,9 +335,12 @@ export interface ScrollRegion {
  * A scrollable, wheel+drag-aware viewport.
  *
  * - Non-interactive mode (default): Content rendered to DynamicTexture for hard
- *   clipping in WebGL/Canvas. Children must be non-interactive.
- * - Interactive mode: Content is rendered to DynamicTexture for visual clipping,
- *   but a separate visible container handles input. Clicks are manually delegated
+ *   clipping in WebGL/Canvas. Children never receive pointer events directly
+ *   (the content container is hidden), but interactive children such as buttons
+ *   still work: clicks on the viewport are delegated to them by hit-testing, so
+ *   tall content stays clipped AND clickable.
+ * - Interactive mode: Content children are drawn live (unclipped) and a separate
+ *   visible container mirrors them for input. Clicks are manually delegated
  *   to buttons via hit-testing. This works in both WebGL and Canvas.
  *
  * `setContentHeight` must be called once the content has been built.
@@ -426,19 +430,32 @@ export function makeScrollRegion(
     applyScroll()
   }
 
-  // Find the topmost interactive button-like object in inputContent at world position
+  // Find the topmost interactive button-like object in inputContent at world position.
+  //
+  // This runs in both modes. In interactive mode the content is visible, but the
+  // viewport `layer` still sits on top and swallows pointer events, so delegation
+  // is the click path. In the default texture-baked mode the content is hidden
+  // (Phaser skips invisible objects in its own hit-testing), so this delegated
+  // hit-test is the *only* way interactive children — e.g. the action buttons in
+  // `character-detail.ts` — ever receive a click.
   function findButtonAt(worldX: number, worldY: number): Phaser.GameObjects.GameObject | null {
-    if (!interactive) return null
-
     // Recursively search for interactive objects in inputContent's children
     function searchInteractive(obj: Phaser.GameObjects.GameObject): Phaser.GameObjects.GameObject | null {
       // Check if this object itself is interactive
       if (obj.input && obj.input.enabled) {
         const hitArea = obj.input.hitArea
         if (hitArea) {
-          // Convert to the object's local coordinates
-          const objWorldMatrix = (obj as Phaser.GameObjects.Rectangle).getWorldTransformMatrix()
+          // Convert to the object's local coordinates, then normalize the
+          // display origin exactly like InputManager.pointWithinHitArea does:
+          // applyInverse returns coords relative to the object's position,
+          // while hit areas (default and custom) are anchored to the top-left
+          // of its display box. Skipping this shifts every hit area down-right
+          // by half the object and leaves only its bottom-right quadrant live.
+          const go = obj as Phaser.GameObjects.Rectangle
+          const objWorldMatrix = go.getWorldTransformMatrix()
           const objLocalPt = objWorldMatrix.applyInverse(worldX, worldY, new Phaser.Math.Vector2())
+          objLocalPt.x += go.displayOriginX
+          objLocalPt.y += go.displayOriginY
           if (hitArea.contains(objLocalPt.x, objLocalPt.y)) {
             return obj
           }
