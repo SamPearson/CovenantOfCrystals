@@ -5,6 +5,7 @@
 import Phaser from 'phaser'
 import { THEME, hexColor } from '../theme'
 import { uiText, makeButton, makeBadge } from '../widgets'
+import { register, unregister } from '../test-registry'
 import { Panel, type PanelRect } from './panel'
 import { listProfiles, getActiveProfileId, switchProfile, deleteProfile, renameProfile, exportProfile, importProfile, duplicateProfile, createProfile } from '../../../core'
 
@@ -148,10 +149,31 @@ export class ProfilePanel extends Panel {
     `
     document.body.appendChild(input)
     input.focus()
+    register(
+      {
+        id: 'profile-panel.text.new-profile',
+        kind: 'text',
+        label: 'New Profile',
+        sceneKey: this.scene.sys.settings.key,
+        getText: () => input.value,
+        setText: (value: string) => {
+          input.value = value
+          input.dispatchEvent(new Event('change', { bubbles: true }))
+          input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+          input.dispatchEvent(new Event('blur', { bubbles: true }))
+        },
+      },
+      undefined,
+    )
+
+    const remove = () => {
+      input.remove()
+      unregister('profile-panel.text.new-profile')
+    }
 
     const submit = () => {
       const name = input.value.trim()
-      input.remove()
+      remove()
       if (name) {
         createProfile(name)
         this.refresh()
@@ -161,7 +183,7 @@ export class ProfilePanel extends Panel {
 
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') submit()
-      if (e.key === 'Escape') { input.remove() }
+      if (e.key === 'Escape') { remove() }
     })
     input.addEventListener('blur', submit)
   }
@@ -197,10 +219,31 @@ export class ProfilePanel extends Panel {
     document.body.appendChild(input)
     input.focus()
     input.select()
+    register(
+      {
+        id: 'profile-panel.text.rename',
+        kind: 'text',
+        label: 'Rename Profile',
+        sceneKey: this.scene.sys.settings.key,
+        getText: () => input.value,
+        setText: (value: string) => {
+          input.value = value
+          input.dispatchEvent(new Event('change', { bubbles: true }))
+          input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+          input.dispatchEvent(new Event('blur', { bubbles: true }))
+        },
+      },
+      undefined,
+    )
+
+    const remove = () => {
+      input.remove()
+      unregister('profile-panel.text.rename')
+    }
 
     const submit = () => {
       const name = input.value.trim()
-      input.remove()
+      remove()
       if (name && name !== profile.displayName) {
         renameProfile(profileId, name)
         this.refresh()
@@ -209,7 +252,7 @@ export class ProfilePanel extends Panel {
 
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') submit()
-      if (e.key === 'Escape') { input.remove() }
+      if (e.key === 'Escape') { remove() }
     })
     input.addEventListener('blur', submit)
   }

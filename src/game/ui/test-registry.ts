@@ -23,6 +23,12 @@ export interface Entry {
   getDisabled?: () => boolean
   getChecked?: () => boolean
   getBounds?: () => { x: number; y: number; w: number; h: number }
+  // M3 action-API handles. Read live, never serialized (they're functions).
+  // setChecked drives a checkbox off-screen; selectOption drives a dropdown
+  // by exact label; setText drives a DOM <input> the game owns outside Phaser.
+  setChecked?: (value: boolean) => void
+  selectOption?: (optionLabel: string) => boolean
+  setText?: (value: string) => void
 }
 
 /** Bumps on every registry mutation; `window.__ui.generation` reads this live. */
@@ -100,7 +106,7 @@ const entries = new Map<string, Entry>()
 // relying on a marker written onto a game object.
 export const registeredObjs = new Set<Destroyable>()
 
-export function register(entry: Entry, obj: Destroyable): void {
+export function register(entry: Entry, obj?: Destroyable): void {
   // Duplicate ids get a numeric suffix, so the destroy-by-id cleanup below
   // can never delete someone else's entry (the API contract promises `…#2`;
   // M1 task 6 watches for these warnings).
@@ -112,20 +118,81 @@ export function register(entry: Entry, obj: Destroyable): void {
     id = `${id}#${n}`
   }
   entries.set(id, { ...entry, id })
-  registeredObjs.add(obj)
-  obj.on('destroy', () => {
-    entries.delete(id)
-    registeredObjs.delete(obj)
-    bumpGeneration()
-  })
+  // Phaser widgets carry a `destroy` event (structural check) so the registry
+  // can drop the entry when the game object dies. DOM inputs the game creates
+  // outside Phaser have neither — they're owned by the panel that builds them
+  // and unregister via `unregister()` when that panel tears them down.
+  if (obj && typeof (obj as unknown as { on?: unknown }).on === 'function') {
+    registeredObjs.add(obj)
+    obj.on('destroy', () => {
+      entries.delete(id)
+      registeredObjs.delete(obj)
+      bumpGeneration()
+    })
+  }
   bumpGeneration()
 }
 
-export function invoke(id: string): boolean {
+/**
+ * Remove a single entry. Called when a widget dies (Phaser path) or when the
+ * panel that owns a DOM input tears it down — always bumps generation.
+ */
+export function unregister(id: string): void {
+  if (entries.delete(id)) bumpGeneration()
+}
+
+/**
+ * Invoke an id: factory-registered widgets carry an `invoke` handle; any
+ * other interactive object was tagged via `tagInteractive` and its default
+ * `invoke` already fakes a pointerdown (M1 default). `disabled` widgets are
+ * reported back as `{ ok: false, reason: 'disabled' }` rather than run.
+ */
+export function click(id: string): { ok: true } | { ok: false; reason: 'not-found' | 'disabled' } {
   const e = entries.get(id)
-  if (!e?.invoke) return false
-  e.invoke()
-  return true
+  if (!e) return { ok: false, reason: 'not-found' }
+  if (e.getDisabled?.() === true) return { ok: false, reason: 'disabled' }
+  if (e.invoke) {
+    e.invoke()
+    return { ok: true }
+  }
+  return { ok: false, reason: 'not-found' }
+}
+
+/**
+ * Set a checkbox's checked state. Programmatic sets never fire the panel's
+ * `change` event (the panel drives state from the UI, not the API) — the
+ * registry just records the value and bumps generation.
+ */
+export function setChecked(id: string, value: boolean): { ok: boolean; reason?: string } {
+  const e = entries.get(id)
+  if (!e) return { ok: false, reason: 'not-found' }
+  if (!e.setChecked) return { ok: false, reason: 'not-supported' }
+  e.setChecked(value)
+  return { ok: true }
+}
+
+/**
+ * Select a dropdown by exact option label: run that option's handler, then
+ * close the panel. Returns false (not-found) when no option matches.
+ */
+export function select(id: string, optionLabel: string): { ok: boolean; reason?: string } {
+  const e = entries.get(id)
+  if (!e) return { ok: false, reason: 'not-found' }
+  if (!e.selectOption) return { ok: false, reason: 'not-supported' }
+  return e.selectOption(optionLabel) ? { ok: true } : { ok: false, reason: 'not-found' }
+}
+
+/**
+ * Drive a DOM <input> the game creates outside Phaser (e.g. a rename prompt).
+ * Sets the value, then dispatches `change` + `keydown`(Enter) + `blur` so the
+ * panel's existing listeners fire exactly as a real keystroke-and-blur would.
+ */
+export function setText(id: string, value: string): { ok: boolean; reason?: string } {
+  const e = entries.get(id)
+  if (!e) return { ok: false, reason: 'not-found' }
+  if (!e.setText) return { ok: false, reason: 'not-supported' }
+  e.setText(value)
+  return { ok: true }
 }
 
 function serialize(e: Entry): UiSnapshotEntry {

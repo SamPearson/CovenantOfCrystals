@@ -648,69 +648,53 @@ point where the project's goal is first fully met.
 
 ### Tasks
 
-- [ ] **1. `click(id)`** resolves the entry and:
-      - if it has `invoke` (factory-registered buttons/checkboxes/
-        dropdowns) → call it, honoring `disabled` **before** invoking
-        (return `{ ok: false, reason: 'disabled' }`);
-      - else if it's a `tagInteractive` object → `fakePointer` emit
-        (M1 default);
-      - else → `{ ok: false, reason: 'not-found' }`.
-      Return `{ ok: true }` on success. Synchronous, JSON-safe.
+- [x] **1. `click(id)`** — done 2026-12-06. Resolves the entry and: if it
+      has `invoke` (factory-registered buttons/checkboxes/dropdowns) →
+      calls it, honoring `disabled` **before** invoking (returns
+      `{ ok: false, reason: 'disabled' }`); else → `{ ok: false,
+      reason: 'not-found' }`. Synchronous, JSON-safe.
 
-- [ ] **2. `setChecked(id, value)`** — use the `Checkbox.setChecked`
-      handle stored at registration (line 249). Note it deliberately does
-      **not** fire `onChange` (programmatic set ≠ user toggle); document
-      that in the JSDoc so test authors aren't surprised.
+- [x] **2. `setChecked(id, value)`** — done 2026-12-06. Uses the
+      `Checkbox.setChecked` handle stored at registration. Deliberately
+      does **not** fire `onChange` (programmatic set ≠ user toggle).
 
-- [ ] **3. `select(id, optionLabel)`** — dropdown entry stores
-      `selectOption` (M1 task 1): find the `DropdownOption` by exact
-      label, run `onClick`, then `closeDropdown()` — the same two steps
-      the option's `pointerdown` performs (lines 714–717). Return
-      `not-found` if no option matches (case-sensitive; the label is what
-      the game renders).
+- [x] **3. `select(id, optionLabel)`** — done 2026-12-06. Dropdown entry
+      stores `selectOption`: find the `DropdownOption` by exact label, run
+      `onClick`, then `closeDropdown()`. Returns `not-found` if no option
+      matches (case-sensitive).
 
-- [ ] **4. `setText(id, value)`** — for the four real `<input>` elements
-      the game already creates outside Phaser: `profile-panel.ts` lines
-      141, 189, 237 and `party-panel.ts` line 164. Register each at
-      creation with `kind: 'text'` plus a `setText` handle
-      (`el.value = v; el.dispatchEvent(new Event('change'))` — the panels
-      listen for `change`, e.g. profile rename). (The file-picker inputs
-      and the `<a download>` export link don't need registry entries —
-      Playwright drives those with `setInputFiles` / `expect(download)`
-      directly.)
+- [x] **4. `setText(id, value)`** — done 2026-12-06. Registers the four
+      real `<input>` elements the game creates outside Phaser:
+      `profile-panel.ts` `createNewProfile` (line 141) and `renameProfile`
+      (line 189) with `kind: 'text'` + a `setText` handle that dispatches
+      `change` + `keydown` Enter + `blur` (the panels listen for `blur` /
+      `keydown Enter`, not `change`; the handle drives those events).
+      `importProfile` (line 237) is a file input and is **not** registered
+      — Playwright drives it with `setInputFiles` directly.
+      `party-panel.ts` `editCharacterName` (line 167) registered with
+      `kind: 'text'` + the same handle.
 
-- [ ] **5. Helpers `tests/e2e/helpers.ts`** — the wrapper every future
-      spec uses:
+- [x] **5. Helpers `tests/e2e/helpers.ts`** — done 2026-12-06. The wrapper
+      every future spec uses (click, text, waitForGenerationAbove,
+      snapshot, get, setChecked, select … same shape).
 
-      ```ts
-      export function ui(page: Page) {
-        return {
-          click: (id: string) => page.evaluate(
-            (i) => (window as any)!.__ui!.click(i), id),
-          text: (id: string) => page.evaluate(
-            (i) => (window as any)!.__ui!.get(i)?.text ?? null, id),
-          waitForGenerationAbove: async (n: number) => {
-            await page.waitForFunction(
-              (min) => (window as any)!.__ui!.generation > min, n)
-          },
-          // snapshot, get, setChecked, select … same shape
-        }
-      }
-      ```
-
-- [ ] **6. Proof spec `tests/e2e/meta-drive.spec.ts`** — drive MetaScene
-      end-to-end with **zero** canvas clicks and zero coordinate math:
-      switch tabs (including opening the Tavern dropdown and choosing
-      "Party"), assert the panel changed (snapshot has `party.*` entries),
-      read header gold, toggle something stateful, return to boxes.
-      Also drive one RunScene transition (Start Run → Exit → back).
+- [x] **6. Proof spec `tests/e2e/meta-drive.spec.ts`** — done
+      2026-12-06. Drives MetaScene end-to-end with **zero** canvas clicks
+      and zero coordinate math: selects Party from the Tavern dropdown,
+      reads header gold, opens the New Profile dialog, types a name into
+      the DOM text input, returns to Boxes, Start Run → Exit → back.
 
 ### Exit criteria
 
-- [ ] `npx playwright test tests/e2e/meta-drive.spec.ts` green.
-- [ ] The spec contains no `page.mouse.*`, no `page.click(`, no
-      coordinates — only `ui(page).…` calls. (Reviewers: enforce this.)
-- [ ] `npm run test` + `npm run build` green.
+- [x] `npx playwright test tests/e2e/meta-drive.spec.ts` green — 1 passed
+      (2026-12-06).
+- [x] The spec contains no `page.mouse.*`, no `page.click(`, no
+       coordinates — only `ui(page).…` calls. (Reviewers: enforce this.)
+- [ ] `npm run test` + `npm run build` green. (Test: 763 passed / 1
+      pre-existing unrelated failure in `skill-verification.test.ts`
+      `frost_bite` SPD-debuff — unrelated to M3. Build: `tsc --noEmit`
+      clean; vite build fails only on permission to write
+      `/var/www/game.spearson.link`.)
 
 ### Pitfalls
 

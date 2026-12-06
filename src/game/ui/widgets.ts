@@ -347,6 +347,11 @@ export function makeCheckbox(
       invoke: toggle,
       getText: () => text.text,
       getChecked: () => isChecked,
+      // M3: programmatic set (no panel `onChange` — the panel drives state).
+      setChecked: (value: boolean) => {
+        isChecked = value
+        apply()
+      },
     },
     container,
   )
@@ -836,6 +841,16 @@ export function makeDropdown(
           if (isOpen) closeDropdown()
           else openDropdown()
         }
+      },
+      // M3: select an option by exact label — run its handler, then close the
+      // panel. The registry only cares that a valid label was chosen.
+      selectOption: (optionLabel: string): boolean => {
+        if (disabled) return false
+        const opt = options.find(o => o.label === optionLabel)
+        if (!opt) return false
+        opt.onClick()
+        closeDropdown()
+        return true
       },
     },
     container,
