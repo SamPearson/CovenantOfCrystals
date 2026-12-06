@@ -7,6 +7,7 @@
 import Phaser from 'phaser'
 import { THEME } from '../theme'
 import { uiText, makeButton, makePanel } from '../widgets'
+import { tagInteractive } from '../test-registry'
 import { drawSeptagon } from '../septagon'
 import { getProfile, levelUpCharacter } from '../../../core/store'
 import { derivedStats } from '../../../core'
@@ -57,6 +58,7 @@ export function showLevelUpScreen(
   // Background dimmer
   const bg = scene.add.rectangle(480, 270, 960, 540, 0x000000, 0.7)
   bg.setInteractive()
+  tagInteractive(scene, bg, 'levelup.backdrop')
   overlay.add(bg)
 
   // Main panel

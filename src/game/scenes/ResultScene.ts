@@ -14,9 +14,11 @@
  */
 
 import Phaser from 'phaser'
+import { sweepScene } from '../ui/test-registry'
 import { THEME, setTheme } from '../ui/theme'
 import { initThemes, getActiveTheme } from '../../core/themes'
 import { uiText, makePanel, makeButton } from '../ui/widgets'
+import { tagInteractive } from '../ui/test-registry'
 import { attachTooltip } from '../ui/tooltip'
 import { STONE_BG_KEY, createStoneTextures } from '../ui/textures'
 import { initStore, getProfile } from '../../core/store'
@@ -86,6 +88,7 @@ export class ResultScene extends Phaser.Scene {
     const data = this.scene.settings.data as ResultSceneData | undefined
     this.scene.settings.data = {}
     if (data?.result) this.buildSummary(data.result)
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => sweepScene(this.sys.settings.key))
   }
 
   private buildSummary(result: RunResult): void {
@@ -118,6 +121,7 @@ export class ResultScene extends Phaser.Scene {
         const hit = this.add.rectangle(cx + 18, y, PANEL_W - (cx + 18) * 2, 18, 0x000000, 0)
         hit.setOrigin(0)
         hit.setInteractive({ useHandCursor: false })
+        tagInteractive(this, hit, 'result.drops.hit')
         attachTooltip(this, hit, () => drop.lines())
         y += 20
       }

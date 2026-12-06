@@ -8,6 +8,7 @@
 import Phaser from 'phaser'
 import { THEME } from '../theme'
 import { uiText, makeButton, makeBadge, makeScrollRegion } from '../widgets'
+import { tagInteractive } from '../test-registry'
 import { showTooltip, hideTooltip } from '../tooltip'
 import {
   durabilityLabel,
@@ -84,6 +85,7 @@ export function buildCharacterDetail(
   // Pencil edit button next to name
   const pencilText = uiText(scene, pad + nameText.width + 8, leftY, '✎', { size: 'lg', color: textMuted }, leftView)
   pencilText.setInteractive({ useHandCursor: true })
+  tagInteractive(scene, pencilText, `character.rename.${charId}`)
   hoverBandsLeft.push({
     top: leftY,
     bottom: leftY + nameText.height,

@@ -1,6 +1,7 @@
 import { Panel } from './panel'
 import { THEME } from '../theme'
 import { uiText, makeButton, makeSubpanel, makeBadge } from '../widgets'
+import { tagInteractive } from '../test-registry'
 import { attachTooltip } from '../tooltip'
 import { durabilityLabel, itemTypeLabel, statDeltaText, truncate, roleLabel, elementLabel } from '../format'
 import { getProfile, equipItem, unequipItem } from '../../../core/store'
@@ -79,6 +80,7 @@ export class EquipPanel extends Panel {
         this.selected = this.selected === charId ? null : charId
         this.refresh()
       })
+      tagInteractive(this.scene, hit, `equip.row.${charId}`)
       attachTooltip(this.scene, hit, () => characterTooltip(c, cls))
       content.add(hit)
       ry += rowH + 4
@@ -106,6 +108,7 @@ export class EquipPanel extends Panel {
           const hit = this.scene.add.rectangle(centerX + centerW / 2, sy + 28, centerW, 56, 0x000000, 0)
           hit.setInteractive({ useHandCursor: false })
           content.add(hit)
+          tagInteractive(this.scene, hit, `equip.gear.${charId}`)
           attachTooltip(this.scene, hit, () => describeItem(item, { equippedBy: c.name }))
           uiText(
             this.scene,
@@ -159,8 +162,9 @@ export class EquipPanel extends Panel {
         const skill = getSkill(entry.skillId)
         const hit = this.scene.add.rectangle(centerX + 160, ky + 7, 320, 18, 0x000000, 0)
         hit.setInteractive({ useHandCursor: false })
-        content.add(hit)
-        attachTooltip(this.scene, hit, () => describeSkill(skill, { stats }, {}))
+         content.add(hit)
+         tagInteractive(this.scene, hit, `equip.skill.${entry.skillId}`)
+         attachTooltip(this.scene, hit, () => describeSkill(skill, { stats }, {}))
         uiText(this.scene, centerX, ky, skill.name, { size: 'xs', color: THEME.colors.text }, content)
         const tag = entry.source === 'native' ? 'native' : entry.source === 'learned' ? 'learned' : 'gear'
         const tagColor =
@@ -242,6 +246,7 @@ export class EquipPanel extends Panel {
 
       const hit = this.scene.add.rectangle(gearX + gearW / 2, gy + gearRowH / 2, gearW, gearRowH, 0x000000, 0)
       hit.setInteractive({ useHandCursor: !onChar })
+      tagInteractive(this.scene, hit, `equip.gear.${g.id}`)
       attachTooltip(this.scene, hit, () => describeItem(item, { equippedBy: onChar }))
       if (!onChar) {
         hit.on('pointerdown', () => {

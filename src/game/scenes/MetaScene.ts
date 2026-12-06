@@ -1,4 +1,5 @@
 import Phaser from 'phaser'
+import { sweepScene } from '../ui/test-registry'
 import { THEME, colorHex, setTheme } from '../ui/theme'
 import { initThemes, getActiveTheme, themesEqual, subscribeThemes } from '../../core/themes'
 import { uiText, makeButton, makeDropdown, type Button, type Dropdown, type DropdownOption } from '../ui/widgets'
@@ -246,6 +247,7 @@ export class MetaScene extends Phaser.Scene {
     this.themeTimer = null
     this.fullscreenUnsubscribe?.()
     this.fullscreenUnsubscribe = null
+    sweepScene(this.sys.settings.key)
   }
 
   private syncFullscreenButton(): void {

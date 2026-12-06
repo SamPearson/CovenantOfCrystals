@@ -11,6 +11,7 @@
 import Phaser from 'phaser'
 import { THEME, colorHex, hexColor } from '../theme'
 import { uiText, makeButton, makeSubpanel, makeBadge } from '../widgets'
+import { tagInteractive } from '../test-registry'
 import type { CharacterScript } from '../../../core/scripting/types'
 import { SCRIPT_LIBRARY_CAP } from '../../../core/scripting/types'
 import { scriptSummaryLabel } from '../script-labels'
@@ -138,6 +139,7 @@ export function renderLibrary(
       .setStrokeStyle(1, isSel ? THEME.colors.accent : THEME.colors.border, 0.7)
       .setOrigin(0, 0)
       .setInteractive({ useHandCursor: true })
+      tagInteractive(scene, rowBg, 'scriptlibrary.row.' + row.id)
       .on('pointerup', () => cb.onSelect(isSel ? undefined : row.id))
     parent.add(rowBg)
     uiText(scene, listX + 8, ryy + 5, row.art ?? '✧', {
