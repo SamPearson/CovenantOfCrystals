@@ -2,6 +2,7 @@ import Phaser from 'phaser'
 import { Panel } from './panel'
 import { THEME } from '../theme'
 import { uiText, makeButton, makeSubpanel } from '../widgets'
+import { tagInteractive } from '../test-registry'
 import { itemTypeLabel } from '../format'
 import { applyStatShot, applyTome, getProfile, type ApplyItemResult } from '../../../core/store'
 import { applyStatShot as previewStatShot } from '../../../core/items/apply'
@@ -86,6 +87,7 @@ export class ApplyPanel extends Panel {
         this.message = null
         this.refresh()
       })
+      tagInteractive(this.scene, hit, `apply.row.${charId}`)
       content.add(hit)
       ry += rowH + 4
     }
@@ -136,6 +138,7 @@ export class ApplyPanel extends Panel {
         this.message = null
         this.refresh()
       })
+      tagInteractive(this.scene, hit, `apply.row.${itemId}`)
       content.add(hit)
       iy += itemRowH + 4
     }

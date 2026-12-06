@@ -21,6 +21,15 @@ export interface UiTextOpts {
   /** 'display' for ornate serif titles, 'body' (default) for content. */
   family?: 'display' | 'body'
   letterSpacing?: number
+  /** Automation ID for window.__ui — opt-in (M2 read-API targets specific labels). */
+  testId?: string
+}
+
+export interface MakeCheckboxOpts {
+  width?: number
+  height?: number
+  /** Automation ID for window.__ui — opt-in (M2 read-API targets specific labels). */
+  testId?: string
 }
 
 export function uiText(
@@ -46,6 +55,18 @@ export function uiText(
   if (opts.wordWrap) style.wordWrap = { width: opts.wordWrap }
   const text = scene.add.text(x, y, str, style)
   if (opts.letterSpacing !== undefined) text.setLetterSpacing(opts.letterSpacing)
+  if (opts.testId) {
+    register(
+      {
+        id: opts.testId,
+        kind: 'text',
+        label: str,
+        sceneKey: scene.sys.settings.key,
+      },
+      text,
+    )
+    ;(text as unknown as Record<string, unknown>).__uiTagged = true
+  }
   if (parent) parent.add(text)
   return text
 }
@@ -215,7 +236,7 @@ export function makeButton(
         if (!disabled) onClick()
       },
     },
-    container,
+    rect,
   )
 
   return {
@@ -276,7 +297,7 @@ export function makeCheckbox(
   label: string,
   checked: boolean,
   onChange: (checked: boolean) => void,
-  opts: { width?: number; height?: number } = {},
+  opts: { width?: number; height?: number; testId?: string } = {},
   parent?: Phaser.GameObjects.Container,
 ): Checkbox {
   const height = opts.height ?? 28
@@ -313,6 +334,19 @@ export function makeCheckbox(
   text.setInteractive({ useHandCursor: true }).on('pointerdown', toggle)
 
   if (parent) parent.add(container)
+
+  register(
+    {
+      id: opts.testId ?? defaultId(scene, 'checkbox', label),
+      kind: 'checkbox',
+      label,
+      sceneKey: scene.sys.settings.key,
+      invoke: toggle,
+    },
+    container,
+  )
+  ;(box as unknown as Record<string, unknown>).__uiTagged = true
+  ;(text as unknown as Record<string, unknown>).__uiTagged = true
 
   return {
     container,
@@ -368,7 +402,12 @@ export function makeScrollRegion(
   y: number,
   w: number,
   h: number,
-  opts: { fillColor?: number; strokeColor?: number; interactive?: boolean } = {},
+  opts: {
+    fillColor?: number;
+    strokeColor?: number;
+    interactive?: boolean;
+    testId?: string;
+  } = {},
 ): ScrollRegion {
   const t = THEME.colors
   const interactive = opts.interactive ?? false
@@ -560,6 +599,19 @@ export function makeScrollRegion(
 
   const topY = (): number => image.getWorldTransformMatrix().getY(0, 0)
 
+  register(
+    {
+      id: opts.testId ?? defaultId(scene, 'scroll', 'viewport'),
+      kind: 'hit',
+      label: 'scroll',
+      sceneKey: scene.sys.settings.key,
+      invoke: () => layer.emit('pointerdown', layer),
+    },
+    layer,
+  )
+  ;(layer as unknown as Record<string, unknown>).__uiTagged = true
+  ;(content as unknown as Record<string, unknown>).__uiTagged = true
+
   return {
     container,
     content: interactive ? inputContent : content,
@@ -617,8 +669,9 @@ export function makeDropdown(
     height?: number
     color?: number
     labelColor?: string
-    fontSize?: keyof typeof THEME.fonts.size
-    dropdownWidth?: number
+  fontSize?: keyof typeof THEME.fonts.size
+  dropdownWidth?: number
+  testId?: string
   } = {},
   parent?: Phaser.GameObjects.Container,
 ): Dropdown {
@@ -766,6 +819,23 @@ export function makeDropdown(
     })
 
   applyDisabled()
+
+  register(
+    {
+      id: opts.testId ?? defaultId(scene, 'dropdown', label),
+      kind: 'dropdown',
+      label,
+      sceneKey: scene.sys.settings.key,
+      invoke: () => {
+        if (!disabled) {
+          if (isOpen) closeDropdown()
+          else openDropdown()
+        }
+      },
+    },
+    container,
+  )
+  ;(rect as unknown as Record<string, unknown>).__uiTagged = true
 
   return {
     container,

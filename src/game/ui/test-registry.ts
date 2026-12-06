@@ -70,6 +70,10 @@ export function defaultId(
 }
 
 const entries = new Map<string, Entry>()
+// Objects registered for automation. The Playwright coverage walk compares each
+// reachable node against this set (see tests/e2e/ui-coverage.spec.ts) rather than
+// relying on a marker written onto a game object.
+export const registeredObjs = new Set<Destroyable>()
 
 export function register(entry: Entry, obj: Destroyable): void {
   // Duplicate ids get a numeric suffix, so the destroy-by-id cleanup below
@@ -83,7 +87,11 @@ export function register(entry: Entry, obj: Destroyable): void {
     id = `${id}#${n}`
   }
   entries.set(id, { ...entry, id })
-  obj.on('destroy', () => entries.delete(id))
+  registeredObjs.add(obj)
+  obj.on('destroy', () => {
+    entries.delete(id)
+    registeredObjs.delete(obj)
+  })
 }
 
 export function invoke(id: string): boolean {
@@ -91,4 +99,49 @@ export function invoke(id: string): boolean {
   if (!e?.invoke) return false
   e.invoke()
   return true
+}
+
+/** Remove every entry registered during `sceneKey`'s lifetime. Called from
+ * each scene's `SHUTDOWN` hook so a rebuild starts from an empty registry. */
+export function sweepScene(sceneKey: string): void {
+  for (const [id, e] of entries) {
+    if (e.sceneKey === sceneKey) entries.delete(id)
+  }
+}
+
+/**
+ * Register an ad-hoc interactive object (one of the ~26 `setInteractive`
+ * sites not covered by the widget factories). Fills the hit defaults,
+ * registers it, and marks it so the coverage walk can see it.
+ */
+export function tagInteractive(
+  scene: Phaser.Scene,
+  obj: Phaser.GameObjects.GameObject,
+  label: string,
+  opts: { testId?: string; invoke?: () => void } = {},
+): Phaser.GameObjects.GameObject {
+  register(
+    {
+      id: opts.testId ?? defaultId(scene, 'hit', label),
+      kind: 'hit',
+      label,
+      sceneKey: scene.sys.settings.key,
+      invoke: opts.invoke ?? (() => obj.emit('pointerdown', fakePointer())),
+    },
+    obj as Destroyable,
+  )
+  ;(obj as unknown as Record<string, unknown>).__uiTagged = true
+  return obj
+}
+
+interface FakePointer {
+  x: number
+  y: number
+  worldX: number
+  worldY: number
+  leftButton: boolean
+}
+
+function fakePointer(): FakePointer {
+  return { x: 0, y: 0, worldX: 0, worldY: 0, leftButton: true }
 }

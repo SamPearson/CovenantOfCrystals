@@ -20,9 +20,11 @@
  */
 
 import Phaser from 'phaser'
+import { sweepScene } from '../ui/test-registry'
 import { THEME, colorHex, hexColor, setTheme } from '../ui/theme'
 import { initThemes, getActiveTheme } from '../../core/themes'
 import { uiText, makePanel, makeButton, makeBadge, makeCheckbox } from '../ui/widgets'
+import { tagInteractive } from '../ui/test-registry'
 import type { Button } from '../ui/widgets'
 import { STONE_BG_KEY, createStoneTextures } from '../ui/textures'
 import {
@@ -131,6 +133,7 @@ export class RunScene extends Phaser.Scene {
       return
     }
     this.buildStartScreen()
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => sweepScene(this.sys.settings.key))
   }
 
   // -------------------------------------------------------------------------
@@ -188,6 +191,7 @@ export class RunScene extends Phaser.Scene {
       0,
     )
       .setInteractive({ useHandCursor: true })
+      tagInteractive(this, toggle, 'run.toggle.infinite')
       .on('pointerdown', () => {
         this.infiniteMode = !this.infiniteMode
         this.buildStartScreen()
@@ -414,6 +418,7 @@ export class RunScene extends Phaser.Scene {
 
     const dim = this.add.rectangle(0, 0, width, height, 0x000000, 0.6).setOrigin(0)
     dim.setInteractive()
+    tagInteractive(this, dim, 'run.modal.dim')
     dim.on('pointerdown', () => close())
 
     const panelW = 480
@@ -440,6 +445,7 @@ export class RunScene extends Phaser.Scene {
       const hit = this.add.rectangle(24, y, panelW - 48, 20, 0x000000, 0)
       hit.setOrigin(0)
       hit.setInteractive({ useHandCursor: false })
+      tagInteractive(this, hit, 'run.use-items.hit')
       panel.add(hit)
       attachTooltip(this, hit, () => describeItem(item))
       let bx = 24
@@ -488,6 +494,7 @@ export class RunScene extends Phaser.Scene {
 
     const dim = this.add.rectangle(0, 0, width, height, 0x000000, 0.6).setOrigin(0).setDepth(50)
     dim.setInteractive()
+    tagInteractive(this, dim, 'run.auto-stop.dim')
     dim.on('pointerdown', () => close())
 
     const panelW = 360
