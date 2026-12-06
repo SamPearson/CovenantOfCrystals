@@ -18,6 +18,31 @@ export interface Entry {
   label: string
   sceneKey: string
   invoke?: () => void
+  // M2 read-API: live getters so snapshot() reflects state changes at call time.
+  getText?: () => string
+  getDisabled?: () => boolean
+  getChecked?: () => boolean
+  getBounds?: () => { x: number; y: number; w: number; h: number }
+}
+
+/** Bumps on every registry mutation; `window.__ui.generation` reads this live. */
+let generationCount = 0
+/** M5 mirror subscribes to this; notify() runs inside bumpGeneration(). */
+const listeners = new Set<() => void>()
+
+/** Current registry-generation counter. */
+export function generation(): number {
+  return generationCount
+}
+
+/** Register a change listener, called on every registry mutation (M5 mirror). */
+export function onChange(cb: () => void): void {
+  listeners.add(cb)
+}
+
+function bumpGeneration(): void {
+  generationCount++
+  for (const cb of [...listeners]) cb()
 }
 
 /** Serialized entry returned by snapshot()/get() — JSON-safe, no functions. */
@@ -91,7 +116,9 @@ export function register(entry: Entry, obj: Destroyable): void {
   obj.on('destroy', () => {
     entries.delete(id)
     registeredObjs.delete(obj)
+    bumpGeneration()
   })
+  bumpGeneration()
 }
 
 export function invoke(id: string): boolean {
@@ -101,11 +128,40 @@ export function invoke(id: string): boolean {
   return true
 }
 
+function serialize(e: Entry): UiSnapshotEntry {
+  return {
+    id: e.id,
+    kind: e.kind as UiSnapshotEntry['kind'],
+    label: e.label,
+    sceneKey: e.sceneKey,
+    text: e.getText?.(),
+    disabled: e.getDisabled?.(),
+    checked: e.getChecked?.(),
+    // M2: nothing is scrolled out by design — always report 'yes'.
+    visible: 'yes',
+    bounds: e.getBounds?.(),
+  }
+}
+
+/** JSON-safe view of the whole registry. Never returns the live entries. */
+export function snapshot(): UiSnapshotEntry[] {
+  return [...entries.values()].map(serialize)
+}
+
+/** Look up a single entry by its automation id, or `null`. */
+export function get(id: string): UiSnapshotEntry | null {
+  const e = entries.get(id)
+  return e ? serialize(e) : null
+}
+
 /** Remove every entry registered during `sceneKey`'s lifetime. Called from
  * each scene's `SHUTDOWN` hook so a rebuild starts from an empty registry. */
 export function sweepScene(sceneKey: string): void {
-  for (const [id, e] of entries) {
-    if (e.sceneKey === sceneKey) entries.delete(id)
+  for (const [id, e] of [...entries]) {
+    if (e.sceneKey === sceneKey) {
+      entries.delete(id)
+      bumpGeneration()
+    }
   }
 }
 

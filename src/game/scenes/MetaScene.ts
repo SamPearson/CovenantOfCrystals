@@ -120,6 +120,7 @@ export class MetaScene extends Phaser.Scene {
       letterSpacing: 2,
     })
     this.headerGold = uiText(this, width - THEME.spacing.pad, 8, '', {
+      testId: 'MetaScene.text.header-gold',
       size: 'md',
       color: THEME.colors.gold,
       family: 'display',

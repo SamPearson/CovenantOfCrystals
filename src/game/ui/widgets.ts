@@ -62,6 +62,7 @@ export function uiText(
         kind: 'text',
         label: str,
         sceneKey: scene.sys.settings.key,
+        getText: () => text.text,
       },
       text,
     )
@@ -235,6 +236,8 @@ export function makeButton(
       invoke: () => {
         if (!disabled) onClick()
       },
+      getText: () => text.text,
+      getDisabled: () => disabled,
     },
     rect,
   )
@@ -342,6 +345,8 @@ export function makeCheckbox(
       label,
       sceneKey: scene.sys.settings.key,
       invoke: toggle,
+      getText: () => text.text,
+      getChecked: () => isChecked,
     },
     container,
   )
