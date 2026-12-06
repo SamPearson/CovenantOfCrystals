@@ -184,8 +184,9 @@ export function select(id: string, optionLabel: string): { ok: boolean; reason?:
 
 /**
  * Drive a DOM <input> the game creates outside Phaser (e.g. a rename prompt).
- * Sets the value, then dispatches `change` + `keydown`(Enter) + `blur` so the
- * panel's existing listeners fire exactly as a real keystroke-and-blur would.
+ * Sets the value, then dispatches a single `keydown`(Enter) — the one event
+ * each game input listens on to submit. Dispatching change/blur too would fire
+ * submit twice and the second remove() throws NotFoundError.
  */
 export function setText(id: string, value: string): { ok: boolean; reason?: string } {
   const e = entries.get(id)

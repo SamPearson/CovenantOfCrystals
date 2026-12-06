@@ -158,20 +158,24 @@ export class ProfilePanel extends Panel {
         getText: () => input.value,
         setText: (value: string) => {
           input.value = value
-          input.dispatchEvent(new Event('change', { bubbles: true }))
+          // Single submit trigger: the panel's keydown(Enter) listener already
+          // fires submit. Dispatching change/blur too would submit twice and
+          // the second remove() throws NotFoundError (programmatic setText).
           input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-          input.dispatchEvent(new Event('blur', { bubbles: true }))
         },
       },
       undefined,
     )
 
     const remove = () => {
-      input.remove()
+      if (input.isConnected) input.remove()
       unregister('profile-panel.text.new-profile')
     }
 
+    let submitted = false
     const submit = () => {
+      if (submitted) return
+      submitted = true
       const name = input.value.trim()
       remove()
       if (name) {
@@ -228,20 +232,24 @@ export class ProfilePanel extends Panel {
         getText: () => input.value,
         setText: (value: string) => {
           input.value = value
-          input.dispatchEvent(new Event('change', { bubbles: true }))
+          // Single submit trigger: the panel's keydown(Enter) listener already
+          // fires submit. Dispatching change/blur too would submit twice and
+          // the second remove() throws NotFoundError (programmatic setText).
           input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-          input.dispatchEvent(new Event('blur', { bubbles: true }))
         },
       },
       undefined,
     )
 
     const remove = () => {
-      input.remove()
+      if (input.isConnected) input.remove()
       unregister('profile-panel.text.rename')
     }
 
+    let submitted = false
     const submit = () => {
+      if (submitted) return
+      submitted = true
       const name = input.value.trim()
       remove()
       if (name && name !== profile.displayName) {
