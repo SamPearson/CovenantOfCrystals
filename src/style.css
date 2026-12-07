@@ -726,3 +726,48 @@ html:fullscreen,
   flex-direction: column;
   gap: 8px;
 }
+
+/* --- M5: element-inspector overlay ---
+
+  A hidden DOM mirror of the automation registry. Ships display:none; DevTools
+  toggles it visible via body[data-ui-mirror]. Lives inside #game-container, so
+  it scales with the canvas. pointer-events: none keeps it from ever stealing
+  gameplay, and it has no z-index of its own — DOM order (mounted after the
+  Phaser canvas) already paints it on top. */
+
+#game-mirror {
+  display: none;
+}
+
+body[data-ui-mirror="on"] #game-mirror {
+  display: block;
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  pointer-events: none;
+  background: rgba(0, 0, 0, 0.88);
+  color: #e6ffd6;
+  font-family: ui-monospace, SFMono, Menlo, monospace;
+  font-size: 11px;
+  padding: 12px 14px;
+  line-height: 1.55;
+}
+
+#game-mirror button,
+#game-mirror span {
+  display: inline-block;
+  padding: 2px 6px;
+  margin: 2px 0;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 4px;
+}
+
+#game-mirror button {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+#game-mirror span {
+  color: #9fd0ff;
+  border: none;
+  padding: 2px 0;
+}

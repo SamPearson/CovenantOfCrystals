@@ -1,5 +1,6 @@
 import './style.css'
 import { startGame } from './game/config'
+import { mountMirror } from './game/ui/test-mirror'
 import {
   click,
   setChecked,
@@ -17,6 +18,19 @@ window.addEventListener('DOMContentLoaded', () => {
   // Exposed for the Playwright e2e harness (tests/e2e/*.spec.ts wait on window.game)
   // and for poking at scenes from the devtools console.
   ;(window as unknown as { game: unknown }).game = startGame('game-container')
+
+  // M5: element-inspector overlay. Ships hidden (display:none in style.css);
+  // DevTools toggles it visible via body[data-ui-mirror]. Mounts inside
+  // #game-container so it scales with the canvas and mirrors the automation
+  // registry as live DOM nodes Playwright can match without page.evaluate.
+  const container = document.getElementById('game-container')
+  if (container) {
+    const mirror = document.createElement('div')
+    mirror.id = 'game-mirror'
+    mirror.setAttribute('aria-hidden', 'true')
+    container.appendChild(mirror)
+    mountMirror(() => mirror)
+  }
   // The e2e coverage walk compares each reachable input-enabled node against
   // this set of registered objects (tests/e2e/ui-coverage.spec.ts).
   ;(window as unknown as { registeredObjs: unknown }).registeredObjs = registeredObjs
