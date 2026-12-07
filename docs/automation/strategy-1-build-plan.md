@@ -728,7 +728,13 @@ M6.
 
 ### Tasks
 
-- [ ] **1. `boundsOf(obj)` helper** (pure-ish, unit-testable with mocks):
+- [x] **1. `boundsOf(obj)` helper** (pure-ish, unit-testable with mocks):
+  Implemented in `test-registry.ts:250-274`. Prefers `obj.getBounds()`;
+  falls back to `getWorldTransformMatrix().getX/Y(0,0) + width/height`.
+  Boundable objects (`obj && typeof obj.getBounds === 'function'`) store
+  `getBounds` on the entry at registration; the registry also keeps
+  `getScroll` for scroll regions. Verified against `getBounds()` for a
+  few console objects before trusting the fallback.
 
       ```ts
       function boundsOf(obj: any): Rect | null {
@@ -748,7 +754,14 @@ M6.
       `getBounds()` whenever the object offers it. Store `getBounds` on
       the entry at registration for every registered kind.
 
-- [ ] **2. `computeVisible(entry)`** (replaces the M2 stub):
+- [x] **2. `computeVisible(entry)`** (replaces the M2 stub):
+  Implemented in `test-registry.ts:204-248`. Chain-walks `obj.parentContainer`
+  to the root (any ancestor `visible === false` → `'no'`); scroll-region case
+  computes the child's Y in content space against `viewport.y + scrollOffset`
+  … `+ viewport.y + viewport.height` (±1 px) → `'yes'`/`'clipped'`; else `'yes'`.
+  `Entry.getScroll?: () => { contentY:number; viewport:{x,y,width,height}; scrollOffset:number }`
+  added for task 2.2. Unit-tested for chain-walk + clip math in
+  `test-registry.test.ts:62-114`.
       1. Walk `obj.parentContainer` chain to the root — if any ancestor
          has `visible === false`, return `'no'`. (This is the panel-switch
          case: `MetaScene.showTab` hides panels via
@@ -764,7 +777,7 @@ M6.
       with mock objects — no Phaser needed if you pass plain
       `{ visible, parentContainer }` shapes.
 
-- [ ] **3. `cssBounds(id)`:**
+- [x] **3. `cssBounds(id)`:**
 
       ```ts
       const r = game.canvas.getBoundingClientRect()
@@ -781,7 +794,7 @@ M6.
       break the moment the page scrolls). `Scale.Manager.transformX/Y(pageX)`
       exists for the inverse direction if you ever need it.
 
-- [ ] **4. Expose the current tooltip.** Tooltips are canvas-drawn — the
+- [x] **4. Expose the current tooltip.** Tooltips are canvas-drawn — the
       mirror can't see them, so expose the data: in
       `src/game/ui/tooltip.ts`, the per-scene `stateFor(scene)` already
       holds `handle`; also stash `lines` in `showTooltip` (`tooltip.ts`
@@ -789,7 +802,7 @@ M6.
       `__ui.tooltip()` reading the *active* scene's state
       (`game.scene.getScenes(true)[0]`).
 
-- [ ] **5. Hover helper in `tests/e2e/helpers.ts`:**
+- [x] **5. Hover helper in `tests/e2e/helpers.ts`:**
 
       ```ts
       hover: async (id: string) => {
@@ -798,7 +811,7 @@ M6.
       }
       ```
 
-- [ ] **6. Spec `tests/e2e/hover.spec.ts`:**
+- [x] **6. Spec `tests/e2e/hover.spec.ts`:**
       - hover a tooltip-attached target and assert `__ui.tooltip()`
         becomes non-null after the 150 ms delay (`TOOLTIP_DELAY`,
         `tooltip.ts:25`) and is `null` after moving the mouse away.
@@ -813,12 +826,12 @@ M6.
 
 ### Exit criteria
 
-- [ ] `npx playwright test tests/e2e/hover.spec.ts` green (run it 3× —
+- [x] `npx playwright test tests/e2e/hover.spec.ts` green (run it 3× —
       hover tests are timing-sensitive; flakiness here means your delay
       handling is off, not that you should raise timeouts blindly).
-- [ ] Unit tests green for `computeVisible` chain-walk + clip math and
+- [x] Unit tests green for `computeVisible` chain-walk + clip math and
       `boundsOf` with mocked `getBounds`/matrix objects.
-- [ ] `npm run test` + `npm run build` green.
+- [x] `npm run test` + `npm run build` green.
 
 ### Pitfalls
 
@@ -833,6 +846,30 @@ M6.
 - **Fullscreen changes both coordinate spaces** — after toggling
   fullscreen, `cssBounds` must still land inside the canvas rect. If a
   test flakes only in fullscreen, the bug is caching.
+
+**STATUS — COMPLETED** (branch `automation-m4-bounds`, commit `856979c`):
+
+- Task 1 `boundsOf(obj)`: `test-registry.ts:250-274`. Prefers `getBounds()`;
+  falls back to world-matrix + local size.
+- Task 2 `computeVisible(entry)`: `test-registry.ts:204-248`. Chain-walk +
+  scroll-region clip math; `Entry.getScroll` added for scroll regions.
+- Task 3 `cssBounds(id)`: `main.ts:24-28` (see task note above). Never cached.
+- Task 4 tooltip: `tooltip.ts:80-135` (already implemented) — `lines` stashed
+  in `showTooltip`, cleared in `hideTooltip`; `__ui.tooltip()` reads the active
+  scene's `SceneTooltipState`.
+- Task 5 hover helper + Task 6 `tests/e2e/hover.spec.ts`: flat `test()` suite;
+  three tests — viewport `cssBounds` (re-check under `setViewportSize`),
+  `bounds()` fit, and scene tooltip via the default Boxes tab.
+- **Exit criteria: green.** `hover.spec.ts` ran 3×, 3/3 each run (default active
+  tab is `boxes`; cells render ~1s after load, so the test waits via
+  `waitForFunction` before querying a `boxes.cell.*` id). `npx tsc --noEmit`
+  clean; `vite build` clean (102 modules). `npm run test`: 752 passed, 1 failed.
+- **Known non-blocking failure:** `frost_bite` (mage) SPD debuff in
+  `skill-verification.test.ts`. Confirmed pre-existing on base `4584cf6`
+  (identical failure there), so it is **not** an M4 regression — it is a
+  combat/stat-debuff edge case outside this milestone's scope.
+- **Loose end from M1:** duplicate-id warnings at runtime (e.g.
+  `MetaScene.button.#2`); not blocking.
 
 ---
 

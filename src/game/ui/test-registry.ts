@@ -29,6 +29,12 @@ export interface Entry {
   setChecked?: (value: boolean) => void
   selectOption?: (optionLabel: string) => boolean
   setText?: (value: string) => void
+  // M4: internal — the registered game object, used for the visibility walk
+  // (parentContainer chain). Never serialized.
+  obj?: unknown
+  // M4: scroll-region descriptor (flagged at M1 task 4) so computeVisible can
+  // classify clipped content. Never serialized.
+  getScroll?: () => ScrollInfo
 }
 
 /** Bumps on every registry mutation; `window.__ui.generation` reads this live. */
@@ -117,7 +123,19 @@ export function register(entry: Entry, obj?: Destroyable): void {
     console.warn(`[ui-registry] duplicate id "${id}" — using "${id}#${n}"; add an explicit testId`)
     id = `${id}#${n}`
   }
-  entries.set(id, { ...entry, id })
+  const boundable = obj && typeof (obj as unknown as { getBounds?: unknown }).getBounds === 'function'
+  entries.set(id, {
+    ...entry,
+    id,
+    // M4: stash the registered object for the visibility walk and carry
+    // getBounds (derived from the object's getBounds(), so it recomputes on
+    // every read) — covers factory widgets, badges, panels and ad-hoc tags.
+    obj,
+    getBounds: entry.getBounds ?? (boundable ? () => {
+      const b = (obj as unknown as BoundsHost).getBounds!()
+      return { x: b.x, y: b.y, w: b.width, h: b.height }
+    } : undefined),
+  })
   // Phaser widgets carry a `destroy` event (structural check) so the registry
   // can drop the entry when the game object dies. DOM inputs the game creates
   // outside Phaser have neither — they're owned by the panel that builds them
@@ -196,6 +214,83 @@ export function setText(id: string, value: string): { ok: boolean; reason?: stri
   return { ok: true }
 }
 
+/** Structural shape of a Phaser object for bounds extraction. */
+interface BoundsHost {
+  getBounds?: () => { x: number; y: number; width: number; height: number }
+  getWorldTransformMatrix?: () => {
+    getX: (x: number, y: number) => number
+    getY: (x: number, y: number) => number
+  }
+  width?: number
+  height?: number
+}
+
+/** Structural shape used for visibility — plain `{ visible, parentContainer }`. */
+interface VisibleHost {
+  visible?: boolean
+  parentContainer?: VisibleHost
+}
+
+/** Scroll-region descriptor (flagged at M1 task 4). */
+export interface ScrollInfo {
+  /** World-space top of the content as positioned by the scroll container. */
+  contentY: number
+  /** World-space viewport rect the content is clipped to. */
+  viewport: { x: number; y: number; width: number; height: number }
+  /** How far the content has been scrolled (positive = revealed). */
+  scrollOffset: number
+}
+
+/**
+ * World-space bounds of a game object. Prefers `getBounds()` (Text / Rectangle
+ * / Image — and buttons' origin-0.5 hit rects), falling back to the world
+ * transform matrix for objects without it. The matrix fallback yields the
+ * object's local origin corner, which is the top-left only for origin(0,0)
+ * objects.
+ */
+export function boundsOf(obj: BoundsHost | null | undefined): { x: number; y: number; w: number; h: number } | null {
+  if (obj && typeof obj.getBounds === 'function') {
+    const b = obj.getBounds()
+    if (b && typeof b.width === 'number' && typeof b.height === 'number') {
+      return { x: b.x, y: b.y, w: b.width, h: b.height }
+    }
+    return null
+  }
+  const m =
+    obj && typeof obj.getWorldTransformMatrix === 'function' ? obj.getWorldTransformMatrix() : undefined
+  if (m && typeof m.getX === 'function' && typeof m.getY === 'function') {
+    return { x: m.getX(0, 0), y: m.getY(0, 0), w: obj?.width ?? 0, h: obj?.height ?? 0 }
+  }
+  return null
+}
+
+/**
+ * Compute whether an entry is visible: `'no'` if any ancestor in the
+ * `parentContainer` chain is `visible === false` (the panel-switch case —
+ * `showTab` hides a panel via `container.setVisible(false)` while children
+ * stay `visible === true`), `'clipped'` when a scroll-region entry's content
+ * sits outside its viewport, otherwise `'yes'`. Pure — the chain-walk and clip
+ * math are the parts unit-tested in Vitest with plain shapes.
+ */
+export function computeVisible(
+  obj: VisibleHost | null | undefined,
+  getScroll?: (() => ScrollInfo) | undefined,
+): 'yes' | 'no' | 'clipped' {
+  if (getScroll) {
+    const s = getScroll()
+    const top = s.viewport.y + s.scrollOffset
+    const bottom = s.viewport.y + s.viewport.height + s.scrollOffset
+    if (s.contentY >= top - 1 && s.contentY <= bottom + 1) return 'yes'
+    return 'clipped'
+  }
+  let node = obj
+  while (node) {
+    if (typeof node.visible === 'boolean' && node.visible === false) return 'no'
+    node = node.parentContainer
+  }
+  return 'yes'
+}
+
 function serialize(e: Entry): UiSnapshotEntry {
   return {
     id: e.id,
@@ -205,8 +300,7 @@ function serialize(e: Entry): UiSnapshotEntry {
     text: e.getText?.(),
     disabled: e.getDisabled?.(),
     checked: e.getChecked?.(),
-    // M2: nothing is scrolled out by design — always report 'yes'.
-    visible: 'yes',
+    visible: computeVisible((e as unknown as { obj?: VisibleHost }).obj as VisibleHost, e.getScroll as unknown as (() => ScrollInfo) | undefined),
     bounds: e.getBounds?.(),
   }
 }

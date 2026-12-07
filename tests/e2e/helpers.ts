@@ -37,3 +37,23 @@ export function ui(page: Page) {
     },
   }
 }
+
+/**
+ * Pointer-input helper for M4: moves the virtual pointer to the CSS-center of a
+ * registered element (via the live cssBounds API) so the game's pointerover
+ * handlers fire. This is the one place in the suite that uses page.mouse,
+ * deliberately — hover is a canvas behaviour, not a read action.
+ */
+export async function hover(page: Page, id: string): Promise<void> {
+  const b = await page.evaluate((i) => (window as any).__ui.cssBounds(i), id)
+  if (!b) throw new Error(`cssBounds(${id}) is null`)
+  await page.mouse.move(b.x + b.w / 2, b.y + b.h / 2)
+}
+
+export async function leave(page: Page): Promise<void> {
+  await page.mouse.move(0, 0)
+}
+
+export function wait(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms))
+}

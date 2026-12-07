@@ -10,6 +10,7 @@ import {
   get as getEntry,
   generation,
 } from './game/ui/test-registry'
+import { currentTooltipLines } from './game/ui/tooltip'
 import type { UiApi } from './game/ui/test-registry'
 
 window.addEventListener('DOMContentLoaded', () => {
@@ -40,5 +41,18 @@ window.addEventListener('DOMContentLoaded', () => {
     get(id: string) {
       return getEntry(id)
     },
+    // M2: geometry helpers (world bounds). M3: cssBounds (viewport coords).
+    bounds: (id) => getEntry(id)?.bounds ?? null,
+    cssBounds: (id) => {
+      const b = (window as any).__ui.bounds?.(id)
+      if (!b) return null
+      const game = (window as any).game
+      const r = game.canvas.getBoundingClientRect()
+      const sx = r.width / 960
+      const sy = r.height / 540
+      return { x: r.left + b.x * sx, y: r.top + b.y * sy, w: b.w * sx, h: b.h * sy }
+    },
+    // M4: expose the canvas-drawn tooltip as data (tooltips aren't DOM nodes).
+    tooltip: () => currentTooltipLines(),
   } as UiApi
 })

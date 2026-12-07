@@ -65,6 +65,8 @@ export interface TooltipHandle {
 interface SceneTooltipState {
   handle: TooltipHandle | null
   timer: Phaser.Time.TimerEvent | null
+  /** M4: last shown tooltip payload, exposed via `__ui.tooltip()`. */
+  lines: TooltipLine[] | null
 }
 
 const states = new WeakMap<Phaser.Scene, SceneTooltipState>()
@@ -72,7 +74,7 @@ const states = new WeakMap<Phaser.Scene, SceneTooltipState>()
 function stateFor(scene: Phaser.Scene): SceneTooltipState {
   let s = states.get(scene)
   if (!s) {
-    s = { handle: null, timer: null }
+    s = { handle: null, timer: null, lines: null }
     states.set(scene, s)
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       states.delete(scene)
@@ -104,6 +106,8 @@ export function showTooltip(
   const anchor = opts.anchor ?? { x: x + MARGIN, y: y + MARGIN }
   const handle = build(scene, anchor.x, anchor.y, lines)
   state.handle = handle
+  // M4: stash the payload so `__ui.tooltip()` can read it (canvas-drawn, not DOM).
+  state.lines = lines
   return handle
 }
 
@@ -154,6 +158,40 @@ export function hideTooltip(scene: Phaser.Scene): void {
   if (state.handle) {
     state.handle.destroy()
     state.handle = null
+  }
+  // M4: clear exposed payload when the tooltip is hidden.
+  state.lines = null
+}
+
+/**
+ * M4: read the active tooltip's text for the automation API. Tooltips are
+ * canvas-drawn (no DOM node), so this is the only way the mirror can see them.
+ */
+export interface TooltipData {
+  text: string
+}
+
+function activeScene(): Phaser.Scene | null {
+  const game = (window as unknown as { game?: { scene?: { getScenes?: (activeOnly: boolean) => Phaser.Scene[] } } })
+    .game
+  return game?.scene?.getScenes?.(true)?.[0] ?? null
+}
+
+export function currentTooltipLines(): TooltipData[] | null {
+  const scene = activeScene()
+  const s = scene && states.get(scene)
+  if (!s || !s.lines || s.lines.length === 0) return null
+  return s.lines.map((l) => ({ text: lineText(l) }))
+}
+
+function lineText(l: TooltipLine): string {
+  switch (l.kind) {
+    case 'stat':
+      return `${l.key.toUpperCase()} +${l.delta}`
+    case 'divider':
+      return ''
+    default:
+      return l.text
   }
 }
 
