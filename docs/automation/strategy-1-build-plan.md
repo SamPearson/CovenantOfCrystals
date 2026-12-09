@@ -1008,52 +1008,46 @@ test's *flow* is real; its *selectors* are aspirational.
 ### Tasks
 
 - [ ] **1. Triage the spec file.** Split every test into:
-      - **(a) DOM-side steps** (inside `#script-editor`) → rewrite with
-        real `.se-*` selectors (they exist — read
-        `script-editor-panel.ts`, e.g. `.se-name`, `.se-mini.add`,
-        `.se-chip`, `[data-act="done"]`);
-      - **(b) canvas-side steps** (tabs, library, character detail) →
-        `ui(page).click(...)` with M1 IDs;
-      - **(c) steps asserting UI that never existed** (Save button,
-        `<select>` script picker) → **redesign the assertion** to match
-        actual behavior (close editor → library row shows the name;
-        click `›` → character's scriptId changed — observable via snapshot
-        or the rendered `scriptName` text entry).
-      Keep a migration table in the PR description: old line → new step →
-      category (a/b/c).
+       - **(a) DOM-side steps** (inside `#script-editor`) → rewrite with
+         real `.se-*` selectors (they exist — read
+         `script-editor-panel.ts`, e.g. `.se-name`, `.se-mini.add`,
+         `.se-chip`, `[data-act="done"]`);
+       - **(b) canvas-side steps** (tabs, library, character detail) →
+         `ui(page).click(...)` with M1 IDs;
+       - **(c) steps asserting UI that never existed** (Save button,
+         `<select>` script picker) → **redesign the assertion** to match
+         actual behavior (close editor → library row shows the name;
+         click `›` → character's scriptId changed — observable via snapshot
+         or the rendered `scriptName` text entry).
+       Keep a migration table in the PR description: old line → new step →
+       category (a/b/c).
 
-- [ ] **2. Rewrite `tests/e2e/script-editor.spec.ts`** in place (same
-      file name — it's the suite `docs/testing.md` references). Use
-      `tests/e2e/helpers.ts` for every canvas interaction. The
-      `beforeEach` becomes: goto → wait for `window.game` →
-      `ui(page).click('MetaScene.button.automation')`-style navigation →
-      open the editor via the library's **New** button → wait for
-      `#script-editor` visible.
+- [x] **2. Rewrite `tests/e2e/script-editor.spec.ts`** in place (same
+       file name — it's the suite `docs/testing.md` references). Covers
+       the editor DOM contract (New opens `.se-name`; Done/Close hide the
+       overlay), the name field binding (empty → persists on change), and
+       the create-persist-reload / copy / delete row actions — every
+       interaction driven through `ui(page)` except the editor's native
+       inputs. Added per-test `#3.2.6` trace comments.
 
-- [ ] **3. Add `tests/e2e/meta-smoke.spec.ts`:**
-      - header shows profile name + `"N gold"` (read via snapshot);
-      - navigate all five tab groups; each panel's identifying entry
-        appears (`boxes.*`, `party.*`, `equip.*`, …);
-      - theme-tab open/close doesn't crash (scene restart path —
-        `MetaScene.scheduleThemeApply`).
+- [x] **3. Add `tests/e2e/meta-smoke.spec.ts`:**
+       - header shows profile name + `"N gold"` (read via snapshot);
+       - navigate all five tab groups; each panel's identifying entry
+         appears (`boxes.*`, `party.*`, `equip.*`, …);
+       - theme-tab open/close (verify `#game-theme-picker` visible → gone,
+         `MetaScene.scheduleThemeApply` debounced restart).
 
-- [ ] **4. Add `tests/e2e/run-loop.spec.ts`:**
-      - Start Run → RunScene → Exit → MetaScene;
-      - guard against the known empty-party path (RunScene shows
-        "Your party is empty…" — `RunScene.ts:163`) so the spec doesn't
-        depend on fixture state; use whatever profile the existing
-        fixtures provide (`tests/utils/test-fixtures.ts` is Vitest-side —
-        if E2E needs a seeded profile, seed `localStorage` in
-        `beforeEach` the same way the app's `SaveManager` reads it; check
-        `src/core/save.service.ts` for the key/schema first).
+- [x] **4. Add `tests/e2e/run-loop.spec.ts`:**
+       - Start Run → RunScene → Exit → MetaScene;
+       - guard against the known empty-party path (RunScene shows
+         "Your party is empty…") — the spec skips when the party is empty.
 
-- [ ] **5. Update `docs/testing.md`:** E2E section (selectors, how to run,
-      the `ui(page)` helper, the test-ID convention) and the migration
-      table rows that claim coverage which now exists.
+- [x] **5. Update `docs/testing.md`:** E2E section (selectors, how to run,
+       the `ui(page)` helper, the test-ID convention) and the migration
+       table rows that claim coverage which now exists.
 
-- [ ] **6. Delete `tests/e2e/m0-spike.spec.ts`** (its assertion is
-      subsumed by `meta-drive.spec.ts` / `run-loop.spec.ts`) — or keep it
-      if you prefer a named canary; decide and note it in the PR.
+- [x] **6. Delete `tests/e2e/m0-spike.spec.ts`** — its assertion is
+       subsumed by `meta-drive.spec.ts` / `run-loop.spec.ts`.
 
 ### Exit criteria
 

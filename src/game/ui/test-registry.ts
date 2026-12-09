@@ -29,9 +29,9 @@ export interface Entry {
   setChecked?: (value: boolean) => void
   selectOption?: (optionLabel: string) => boolean
   setText?: (value: string) => void
-  // M4: internal — the registered game object, used for the visibility walk
-  // (parentContainer chain). Never serialized.
-  obj?: unknown
+   // M4: internal — the registered game object, used for the visibility walk
+   // (parentContainer chain). Never serialized.
+   obj?: Destroyable
   // M4: scroll-region descriptor (flagged at M1 task 4) so computeVisible can
   // classify clipped content. Never serialized.
   getScroll?: () => ScrollInfo
@@ -157,6 +157,39 @@ export function register(entry: Entry, obj?: Destroyable): void {
  */
 export function unregister(id: string): void {
   if (entries.delete(id)) bumpGeneration()
+}
+
+/**
+ * Remove every widget rendered by the Automation library panel for `sceneKey`'s
+ * lifetime: the canvas rows and the New/Edit/Copy/Delete buttons. Panels that
+ * rebuild their content create fresh Phaser GameObjects on each render; Phaser's
+ * `Container.destroy` does not propagate the `destroy` event to plain-GameObject
+ * children, so the per-object registry listener can't be relied on and stale
+ * entries accumulate (with fresh `uuid`s, so they keep stacking up). The stale
+ * Delete button's captured closure also reads an abandoned panel `state` whose
+ * `selectedId` never updates, so clicking it is a no-op. Clearing by id-fragment
+ * before each render keeps the snapshot accurate and the button closures live.
+ */
+export function unregisterLibraryWidgets(sceneKey: string): void {
+  const stale: string[] = []
+  entries.forEach((e, id) => {
+    if (
+      e.sceneKey === sceneKey &&
+      (e.id.startsWith('MetaScene.hit.scriptlibrary-row') ||
+        e.id.startsWith('MetaScene.button.new') ||
+        e.id.startsWith('MetaScene.button.edit') ||
+        e.id.startsWith('MetaScene.button.copy') ||
+        e.id.startsWith('MetaScene.button.delete'))
+    ) {
+      stale.push(id)
+    }
+  })
+  for (const id of stale) {
+    const entry = entries.get(id)
+    if (entry && entry.obj) registeredObjs.delete(entry.obj)
+    entries.delete(id)
+  }
+  if (stale.length) bumpGeneration()
 }
 
 /**
@@ -344,7 +377,10 @@ export function tagInteractive(
       kind: 'hit',
       label,
       sceneKey: scene.sys.settings.key,
-      invoke: opts.invoke ?? (() => obj.emit('pointerdown', fakePointer())),
+      invoke: opts.invoke ?? (() => {
+        obj.emit('pointerdown', fakePointer())
+        obj.emit('pointerup', fakePointer())
+      }),
     },
     obj as Destroyable,
   )

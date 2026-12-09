@@ -44,9 +44,10 @@ export abstract class Panel {
 
   /** Destroys the previous content and returns a fresh container to build on. */
   protected rebuild(): Phaser.GameObjects.Container {
-    this.content.destroy(true)
+    const old = this.content
     this.content = this.scene.add.container(0, 0)
     this.container.add(this.content)
+    old.destroy(true)
     return this.content
   }
 }

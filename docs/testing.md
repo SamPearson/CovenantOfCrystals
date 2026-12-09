@@ -182,25 +182,73 @@ npx vitest run -t "Passive Skills"
 
 ---
 
-## E2E Script Editor Tests (`tests/e2e/script-editor.spec.ts`)
+## E2E Tests (`tests/e2e/*.spec.ts`)
 
-Automates **Manual Test Plan §3.2** — Script Editor Panel.
+Playwright specs drive the game **entirely through the read-action API**
+`window.__ui` via the `ui(page)` wrapper (see `tests/e2e/helpers.ts`):
+`click` / `setChecked` / `select` / `setText` on the M1 test IDs, plus
+`snapshot`, `get`, `text`, `waitForGenerationAbove`. The only exceptions are
+native DOM inputs the spec is required to exercise directly (e.g. the script
+editor's `.se-name` input). **No `page.mouse.*`, no `page.click(`, and no
+bare coordinates** — the canvas has no DOM, so tests interact with widgets
+through their registered IDs, not through visual locators.
+
+### Test files
+
+| File | Automates | Drives through |
+|------|-----------|----------------|
+| `meta-drive.spec.ts` | Manual Test Plan §3.1 — Meta scene menu flow | `ui(page)` only |
+| `run-loop.spec.ts` | Start Run → RunScene → Exit → MetaScene; guards the empty-party path | `ui(page)` |
+| `meta-smoke.spec.ts` | Header labels + all five tab groups + theme picker open/close | `ui(page)` |
+| `script-editor.spec.ts` | Manual Test Plan §3.2 — editor DOM contract, create/persist/reload, copy/delete | `ui(page)` + native `.se-name` input |
+| `ui-coverage.spec.ts` | CI enforcement: zero untagged interactive objects across Meta/Run/Battle/Result | `page.evaluate` walker |
+| `read-api.spec.ts` | `__ui.snapshot()` / `get()` contract | `page.evaluate` |
+| `hover.spec.ts` | Canvas pointer behaviour (tooltips) via `cssBounds` | `page.mouse` (single case) |
+
+> `tests/e2e/m0-spike.spec.ts` was removed — its assertion is subsumed by
+> `meta-drive.spec.ts` / `run-loop.spec.ts`.
+
+### Running E2E Tests
+
+```bash
+# Start dev server first (in separate terminal)
+npm run dev
+
+# Then run Playwright (playwright.config.ts auto-starts the dev server too)
+npx playwright test
+
+# Or with UI
+npx playwright test --ui
+```
+
+### Test-ID convention (for writing new specs)
+
+Default IDs are `"{scene}.{kind}.{slug(label)}"`, e.g.
+`MetaScene.button.start-run`, `MetaScene.dropdown.tavern`. Loop-generated
+rows/cards use domain IDs (see Appendix A of the build plan). When unsure of
+an ID, `ui(page)`'s `snapshot()` / `text()` returns every live entry — grep
+the returned list to find the exact id before writing an interaction.
 
 ### What's Covered
 
-| Feature | Test |
+| Feature | File |
 |---------|------|
-| New script → save → library | ✅ |
-| Edit → add lines → persist | ✅ |
-| Duplicate → new ID | ✅ |
-| Delete → unassigned | ✅ |
-| Import/Export JSON round-trip | ✅ |
-| Validation errors block save | ✅ |
-| Trigger conditions (7 types) | ✅ |
-| Target selectors (8 types) | ✅ |
-| Action sources/filters (9 types) | ✅ |
-| If/else chains | ✅ |
-| Reactions | ✅ |
+| Meta menu flow | ✅ `meta-drive.spec.ts` |
+| Start Run → Exit; empty-party guard | ✅ `run-loop.spec.ts` |
+| Header chrome + tab groups + theme open/close | ✅ `meta-smoke.spec.ts` |
+| Script editor: New opens, Done/Close hide | ✅ `script-editor.spec.ts` |
+| Name field binding + auto-persist | ✅ `script-editor.spec.ts` |
+| Create → reload → edit | ✅ `script-editor.spec.ts` |
+| Copy / Delete row actions | ✅ `script-editor.spec.ts` |
+| Coverage enforcement (all 4 scenes) | ✅ `ui-coverage.spec.ts` |
+
+> The earlier coverage claims for "Import/Export JSON round-trip",
+> "Trigger conditions", "Target selectors", "Action sources/filters",
+> "If/else chains", and "Reactions" were aspirational (the old spec targeted a
+> different UI). Those behaviours remain **manual-only** for now — see
+> `docs/manual-test-cases.md` §3.2. The E2E suite automates the reliable,
+> real subset; the full script-authoring behaviours are still covered by the
+> manual test plan.
 
 ### Running E2E Tests
 
