@@ -185,7 +185,8 @@ export function unregisterLibraryWidgets(sceneKey: string): void {
     }
   })
   for (const id of stale) {
-    registeredObjs.delete(entries.get(id)?.obj)
+    const entry = entries.get(id)
+    if (entry && entry.obj) registeredObjs.delete(entry.obj)
     entries.delete(id)
   }
   if (stale.length) bumpGeneration()
