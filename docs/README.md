@@ -72,6 +72,7 @@ Every design decision should be checked against these six pillars.
 | [architecture.md](./architecture.md) | Phaser 4 + TS + Vite, folder structure, state, saves | Draft |
 | [data-model.md](./data-model.md) | TypeScript entity schemas for all core objects | Draft |
 | [roadmap.md](./roadmap.md) | Build phases, milestones, open questions | Draft |
+| [automation/README.md](./automation/README.md) | Automation tools available on the feature branch (mirror, `window.__ui`, `window.game`) and how to use them | Ready |
 
 > **Note to the team:** the larger design wiki contains story/lore content
 > only and will be imported later. Decisions are tracked in `roadmap.md`.

@@ -1,110 +1,240 @@
-# Automation-Readable UI — Evaluation Index
+# Automation Tools
 
-The game renders everything to a single `<canvas>` (Phaser 4), so browser
-developer tools, Playwright, and Selenium see no DOM structure for the game
-UI. This folder contains two implementation reports evaluating how to expose
-the UI as inspectable/automatable DOM, **with the explicit goal of enabling
-automation through JS injection or tools like Selenium/Playwright**.
+The game renders its entire UI to a single Phaser 4 canvas (`#game-container`).
+Browser DevTools, Playwright, and Selenium see no DOM structure for the game
+UI — only a `<canvas>`. To make the UI inspectable and drivable, the game keeps
+a **test registry** of every interactive element (buttons, checkboxes, dropdowns,
+labels, hit regions) with stable IDs and live state, and mirrors it as real DOM
+nodes.
 
-| Report | Strategy | One-line summary |
-| --- | --- | --- |
-| [strategy-1-semantic-mirror.md](./strategy-1-semantic-mirror.md) | **1. Semantic mirror layer** | Keep canvas rendering; generate a parallel DOM tree (test IDs, state, bounds) plus a JS action API that drives the real Phaser objects. |
-| [strategy-1-milestones.md](./strategy-1-milestones.md) | **1 — milestone overview** | M0–M8 milestones for Strategy 1, each with exit criteria; decision gate after M6 (~7.5–8.5 days). |
-| [strategy-1-build-plan.md](./strategy-1-build-plan.md) | **1 — developer handoff** | Task-level build plan: TOC of milestones, then per-milestone files, code sketches, pitfalls, and verifiable exit criteria for a junior-to-mid developer. |
-| [strategy-2-dom-widgets.md](./strategy-2-dom-widgets.md) | **2. Real DOM widgets** | Rebuild interactive controls (buttons, checkboxes, dropdowns) as genuine HTML elements via Phaser's `DOMElement` / DOM container, leaving panels and art on canvas. |
-
-**Recommendation up front:** for automation purposes, Strategy 1 delivers
-most of the value at a fraction of the risk (see the comparison at the
-bottom of this file). Strategy 2 is worth pursuing only if native-feel
-accessibility (focus, keyboard, screen readers) becomes a goal in its own
-right.
+These are the tools available on the automation feature branch and how to use
+them. They ship **active in production** (ungated, same posture as
+`window.game`); they exist to make the canvas UI automatable from the outside.
 
 ---
 
-## 1. Current state (as of this writing)
+## What's registered
 
-| Fact | Where |
+Every interactive element the game exposes carries a stable automation ID of the
+form `scene.kind.slug` (for example `MetaScene.button.automation`,
+`MetaScene.text.header-gold`, `MetaScene.button.start-run`):
+
+```
+{scene}.{kind}.{slug(label)}
+```
+
+`scene` is the Phaser scene key (e.g. `MetaScene`, `BattleScene`), `kind` is a
+category (`button`, `checkbox`, `dropdown`, `text`, `hit`), and `slug` lowercases
+`label` and collapses non-alphanumerics to `-`. Duplicate IDs get a numeric
+suffix (`MetaScene.button.new#2`) — a console warning is emitted when that
+happens, so prefer an explicit `testId` over relying on it.
+
+Registry internals live in `src/game/ui/test-registry.ts`. The public surface is
+`window.__ui` (below) plus the mirror DOM (next).
+
+---
+
+## Tool 1 — the semantic mirror (`#game-mirror`)
+
+A live DOM overlay of the registry. It ships **hidden** (`display:none`) and
+becomes visible when `body[data-ui-mirror]` is set to `"on"`. It mounts inside
+`#game-container`, so it scales with the canvas; `pointer-events: none` keeps it
+from ever stealing gameplay. It is **view-only** — an inspector, not a control.
+
+**Toggle it** (DevTools Console on any page):
+
+```js
+document.body.setAttribute('data-ui-mirror', 'on')   // show it
+document.body.removeAttribute('data-ui-mirror')       // hide it
+```
+
+Each registry entry renders as a DOM node: a `<button>` for buttons/checkboxes/
+dropdowns, a `<span>` for text/hit regions. The node carries the entry's live
+state as data attributes:
+
+| Attribute | Meaning |
 | --- | --- |
-| Phaser 4.2.1, `Phaser.AUTO`, 960×540, `Scale.FIT` + `CENTER_BOTH` | `src/game/config.ts` |
-| `index.html` contains only `<div id="game-container">` | `index.html` |
-| `window.game` is already exposed for tests/console | `src/main.ts` |
-| All game UI built from ~7 widget factories + 33 `setInteractive()` sites (26 ad-hoc outside them, 7 factory-internal) | `src/game/ui/widgets.ts`, panels, scenes |
-| Two overlays are **already real DOM**: Script Editor (`#script-editor`), Theme Studio (`#theme-editor`) | `src/game/ui/script-editor-panel.ts`, `theme-editor.ts` |
-| Panels rebuild (destroy + recreate) their entire content on every store change | `src/game/ui/panels/panel.ts` → `rebuild()` |
-| MetaScene fully restarts (tears down all GameObjects) on theme change | `src/game/scenes/MetaScene.ts` → `scheduleThemeApply()` |
-| E2E suite exists but targets selectors that are **not present anywhere in `src/`** (`.script-library-list`, `select[name="script-select"]`, `button:has-text("Scripts")`, `.character-detail-panel`) — it was written against a DOM layer that was never built | `tests/e2e/script-editor.spec.ts` |
+| `data-testid` | the automation ID |
+| `data-role` | the kind (`button` / `checkbox` / `dropdown` / `text` / `hit`) |
+| `data-visible` | `yes` / `no` / `clipped` (clipped = off-screen in a scroll region) |
+| `data-disabled` | present and `"true"` when the element is disabled |
+| `data-checked` | present for checkboxes (its boolean) |
+| `data-bounds` | world-space `{x,y,w,h}` rect |
+| text content | the label / current text |
 
-That last row is worth emphasizing: the automation you want is already
-*attempted* in this repo, and it currently has nothing to grab onto. Both
-strategies would make those selectors real.
+So you can inspect the live UI tree with the normal DevTools Elements panel, no
+JS required:
 
----
+```
+#game-container
+  #game-mirror
+     <button data-testid="MetaScene.button.automation" data-role="button" data-visible="yes">Automation</button>
+     <span  data-testid="MetaScene.text.header-gold" data-role="text" data-visible="yes">Gold</span>
+     ...
+```
 
-## 2. Shared technical constraints (apply to both strategies)
-
-1. **Coordinate space.** The game is a fixed 960×540 logical surface scaled
-   with `Scale.FIT` and centered in a full-window flex container
-   (`#game-container`, `src/style.css`). Any DOM that must line up with
-   canvas pixels has to transform game coordinates → CSS coordinates through
-   `canvas.getBoundingClientRect()` (scale = `rect.width / 960`), and re-do
-   that math on resize/fullscreen. Phaser's own ScaleManager exposes
-   `scale.transformX(pageX)` / `transformY(pageY)` for the inverse mapping.
-2. **Churn.** UI objects are destroyed and recreated constantly:
-   `Panel.rebuild()` on every store notification, tab switching rebuilds all
-   tab buttons, `MetaScene` restarts wholesale on theme edits,
-   `BattleScene` rebuilds actor cards every turn, dropdowns and modals are
-   transient. Any DOM produced from this must be treated as **disposable
-   state**, not as elements with long-lived listeners.
-3. **Visibility is not obvious.** Scroll regions bake their content into a
-   `DynamicTexture` and set `content.visible = false`
-   (`widgets.ts` → `makeScrollRegion`); hidden panels are invisible
-   *containers* with live children; clipped/scroll-scrolled items are
-   off-screen but present. A naive display-list walk reports elements that
-   the player cannot see, and misses elements that are visible via texture.
-4. **Phaser 4 lifecycle.** Scenes have no `shutdown()` method — teardown is
-   the `SHUTDOWN` event only (see the comment block in `MetaScene.create()`).
-   Anything registered globally must unsubscribe there or it leaks across
-   scene starts.
-5. **Input routing.** The game runs with `input: { windowEvents: false }`
-   (`src/game/config.ts`), so Phaser listens on the canvas only. This is
-   good news for injection: synthetic events can be targeted precisely, and
-   emitting events directly on a GameObject is a proven in-repo pattern —
-   `makeScrollRegion` already completes delegated clicks with
-   `btn.emit('pointerdown', pointer)`.
-6. **Test runner.** Playwright + Chromium against `npm run dev` on
-   `localhost:8080` (`playwright.config.ts`; Vite's port is pinned in
-   `vite.config.ts`). Selenium is not wired up, but
-   everything evaluated here works from plain `executeScript`/`evaluate`
-   calls, so Selenium parity is straightforward.
+The mirror updates on every registry change (scene transitions, panel switches,
+store mutations), coalesced into microtask bursts.
 
 ---
 
-## 3. Strategy comparison (detail in each report)
+## Tool 2 — `window.__ui` (the action + read API)
 
-| Dimension | Strategy 1 — Mirror | Strategy 2 — DOM widgets |
-| --- | --- | --- |
-| Playwright locator ergonomics | Good (via test IDs; actions go through a JS API) | Excellent (native `getByRole('button')`, `.hover()`, `.fill()`) |
-| Selenium support | `executeScript` + DOM assertions | Full, native |
-| JS injection support | First-class — the primary action path | Incidental |
-| Risk to visuals/gameplay | Low — rendering untouched | Medium–high — z-order, modals, scroll, theming |
-| Effort to MVP | ~4–6 days | ~8–12 days (controls only); weeks more for full parity |
-| Ongoing cost | Small discipline: tag new widgets | Two styling systems to keep in sync |
-| Fixes existing broken E2E suite | Yes | Yes |
-| Accessibility (keyboard/screen reader) | No (mirror can be made `aria-*` but isn't interactive) | Yes, as a side benefit |
-| Drift risk (DOM vs canvas disagreeing) | Yes — mitigated by on-demand generation | No — DOM *is* the UI |
+`window.__ui` is version `1`. It is the programmatic surface: read the whole
+registry, query one element, and drive inputs. Everything returns small, JSON-
+safe shapes (no functions).
+
+```ts
+interface UiApi {
+  readonly version: 1
+  readonly generation: number          // bumped on every registry mutation
+
+  snapshot(): UiSnapshotEntry[]        // whole registry, JSON-safe
+  get(id: string): UiSnapshotEntry | null
+
+  click(id: string): { ok: true } | { ok: false; reason: 'not-found' | 'disabled' }
+  setChecked(id: string, value: boolean): { ok: boolean; reason?: string }
+  select(id: string, optionLabel: string): { ok: boolean; reason?: string }
+  setText(id: string, value: string): { ok: boolean; reason?: string }
+
+  bounds(id: string): { x; y; w; h } | null   // world-space rect
+  cssBounds(id: string): { x; y; w; h } | null // viewport-space rect (canvas-scaled)
+  tooltip(): { text: string }[] | null        // canvas-drawn tooltip as data
+}
+```
+
+### Reading
+
+```js
+// The entire live UI tree
+for (const e of window.__ui.snapshot()) console.log(e.id, e.kind, e.visible, e.text)
+
+// One element
+window.__ui.get('MetaScene.button.automation')
+// { id: 'MetaScene.button.automation', kind: 'button', label: 'Automation', sceneKey: 'MetaScene', text: undefined, disabled: false, visible: 'yes', bounds: {...} }
+```
+
+### Acting
+
+```js
+// Click a button (factory / tag-registered widgets carry an invoke handle)
+window.__ui.click('MetaScene.button.automation')
+// { ok: true } | { ok: false, reason: 'not-found' } | { ok: false, reason: 'disabled' }
+
+// Check a checkbox, choose a dropdown by exact label
+window.__ui.select('MetaScene.dropdown.tavern', 'Party')
+
+// Type into a rename prompt (a DOM <input> the game owns outside Phaser)
+window.__ui.setText('profile-panel.text.rename', 'The Vanguard')
+```
+
+`click` runs the `onClick` captured when the widget was built; `setChecked` /
+`select` / `setText` drive the specific input type (checkbox, dropdown, DOM
+`<input>`). Unknown inputs return `{ ok: false, reason: 'not-supported' }`.
+
+### Geometry & tooltips
+
+```js
+// World-space bounds (Phaser coordinates) vs viewport-space (canvas scaled to
+// the browser window) — the latter for matching a pixel on screen.
+window.__ui.bounds('MetaScene.button.start-run')
+window.__ui.cssBounds('MetaScene.button.start-run')
+
+// Canvas-drawn tooltips have no DOM node; read them as data:
+window.__ui.tooltip()   // -> [{ text: '…' }]
+```
+
+`generation` is useful to await UI settle between actions: read it before an
+action, then loop until it changes after the next.
 
 ---
 
-## 4. Suggested reading order
+## Tool 3 — `window.game`
 
-1. This file (context + constraints).
-2. [strategy-1-semantic-mirror.md](./strategy-1-semantic-mirror.md) —
-   recommended path; includes the zero-drift "snapshot + action API" design.
-3. [strategy-1-milestones.md](./strategy-1-milestones.md) — the milestone
-   overview for Strategy 1: M0–M8, exit criteria per milestone, decision
-   gate after M6.
-4. [strategy-1-build-plan.md](./strategy-1-build-plan.md) — before writing
-   code: the detailed handoff plan with tasks, code sketches, and pitfalls
-   per milestone.
-5. [strategy-2-dom-widgets.md](./strategy-2-dom-widgets.md) — read for the
-   z-order/modal/scroll problem analysis even if you don't choose it.
+The raw Phaser instance (`startGame('game-container')` in `src/main.ts`). Reach
+it for anything the registry doesn't cover — poking at scenes directly, reading
+game state off actors, or emitting events on a GameObject.
+
+```js
+window.game
+window.game.scene.getScenes(true)   // active scenes
+```
+
+---
+
+## Quick start for playtesters
+
+1. Open the game and open DevTools (F12).
+2. Toggle the mirror on and browse the Elements tree to see the full UI:
+   ```js
+   document.body.setAttribute('data-ui-mirror', 'on')
+   ```
+3. To drive something, use `window.__ui` in the Console:
+   ```js
+   window.__ui.click('MetaScene.button.automation')
+   ```
+4. To script it, wrap the registry read in a generation wait, then act:
+    ```js
+    async function settle() {
+      const g = window.__ui.generation
+      while (window.__ui.generation === g) await new Promise(r => setTimeout(r, 10))
+    }
+    ```
+
+### Verified examples (these IDs exist on the feature branch)
+
+The IDs below are confirmed present in the running game (from the Playwright
+suite). They follow the same `{scene}.{kind}.{slug}` rules, so any other element
+is discovered the same way.
+
+```js
+// Read a live element
+window.__ui.get('MetaScene.text.header-gold')
+// -> { id, kind:'text', label:'Gold', visible:'yes', text:'250 gold', bounds:{...} }
+
+// Click a real button
+window.__ui.click('MetaScene.button.automation')   // -> { ok: true }
+window.__ui.click('MetaScene.button.start-run')
+
+// Choose a dropdown option by exact label
+window.__ui.select('MetaScene.dropdown.tavern', 'Party')
+
+// Check a checkbox (auto-stop options on the run screen)
+window.__ui.setChecked('RunScene.checkbox.boss-battles', true)
+
+// Type into a rename prompt (a DOM <input> the game owns outside Phaser)
+window.__ui.setText('profile-panel.text.rename', 'The Vanguard')
+
+// Bounds & geometry
+window.__ui.bounds('MetaScene.button.start-run')   // world-space rect
+window.__ui.cssBounds('MetaScene.button.start-run') // viewport-space (canvas-scaled)
+
+// Canvas-drawn tooltip (no DOM node) read as data
+window.__ui.tooltip()   // -> [{ text: '…' }]
+```
+
+`party.cell.<uuid>` / `party.name.<uuid>`, `boxes.cell.<uuid>`,
+`apply.row.<uuid>`, `equip.row.<uuid>` and `character.rename.<uuid>` are tagged
+hit regions (their IDs appear under the `MetaScene.hit.` prefix) and `run.`
+controls live on the `RunScene`; all are driven through the same API.
+
+### E2E testing
+
+The Playwright suite drives these exact tools (`tests/e2e/*.spec.ts`,
+`tests/utils/helpers.ts`). The `ui(page)` helper (`ui.click`, `ui.setChecked`,
+`ui.select`, `ui.setText`, `ui.snapshot`, `ui.generation`) is the pattern new
+tests should follow — see `docs/testing.md`.
+
+---
+
+## Build history (reference only)
+
+The remaining files in this folder document how the automation system was
+designed and decided — useful context, not runtime docs:
+
+| File | What it covers |
+| --- | --- |
+| `strategy-1-semantic-mirror.md` | The recommended design (zero-drift "snapshot + action API") |
+| `strategy-1-milestones.md` | M0–M8 milestones and exit criteria |
+| `strategy-1-build-plan.md` | Task-level handoff for the build |
+| `strategy-2-dom-widgets.md` | Alternative (real DOM widgets) vs. the mirror, and the z-order/scroll tradeoffs |
