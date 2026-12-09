@@ -186,6 +186,7 @@ describe('Integration: Skill Verification Matrix — Active Damage Skills (§1.1
             player: `c_${skillDef.classId}`,
             enemy: 'slime',
             seed: 1,
+            enemyHpMultiplier: 50, // mage's frost_bite is a one-shot; keep alive to observe debuff
           });
 
           const enemyId = Object.keys(testBattle.actors).find(id => testBattle.actors[id].side === 'enemy')!;

@@ -11,7 +11,7 @@
 import Phaser from 'phaser'
 import { THEME, colorHex, hexColor } from '../theme'
 import { uiText, makeButton, makeSubpanel, makeBadge } from '../widgets'
-import { tagInteractive } from '../test-registry'
+import { tagInteractive, unregisterLibraryWidgets } from '../test-registry'
 import type { CharacterScript } from '../../../core/scripting/types'
 import { SCRIPT_LIBRARY_CAP } from '../../../core/scripting/types'
 import { scriptSummaryLabel } from '../script-labels'
@@ -57,7 +57,14 @@ export function renderLibrary(
   h: number,
   state: LibraryState,
   cb: LibraryCallbacks,
-): void {
+  ): void {
+    // Rebuilding the library creates fresh Phaser GameObjects; Phaser's
+    // `Container.destroy` doesn't propagate the `destroy` event to plain
+    // children, so clear any stale rows AND New/Edit/Copy/Delete buttons first.
+    // The stale Delete button's captured closure also reads an abandoned panel
+    // `state` whose `selectedId` never updates, so clicking it is a no-op.
+    unregisterLibraryWidgets(scene.sys.settings.key)
+
   makeSubpanel(scene, parent, x, y, w, h, { fillColor: THEME.colors.face })
 
   // Header: title + capacity badge.
