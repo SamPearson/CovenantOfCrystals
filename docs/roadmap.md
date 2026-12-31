@@ -225,6 +225,15 @@ All logged in `phase_4.5.2-scripting.md` as they land.
 | 71 | Reaction execution model? | Events accumulate on **`BattleState.pendingEvents`**, drained inside `performAction` after the acting turn resolves. `delay: 0` reactions resolve inline (no CTB disturbance); `delay > 0` schedules a **`PendingReaction`** on `BattleState.reactionQueue` at `turnTime + timeToNextTurn(spd, delay)`. `BattleState.reactionResolver?` makes the bus **dormant when absent** — the run layer installs it (M6), tests install it directly. A global `REACTION_EVENT_BUDGET` (200) contains reaction storms with a log line. |
 | 72 | Antidote item now? | **Deferred.** The engine only has `healHp`/`healMp` `use`-effects (no cleanse use-effect yet), so the seed Antidote (`reactionTo: status-applied on ally`) waits for a cleanse use-effect. Potions carry `reactionTo: [attacked, status-applied]` today. |
 
+### Locked (round 10 — automation build M0–M6)
+
+Decisions made while implementing Strategy 1's semantic-automation layer: a `window.__ui` read+action API + a read-only DOM mirror (`#game-mirror`) so the Phaser canvas (which renders no DOM) is inspectable and drivable from Playwright/Selenium. See `docs/automation/`.
+
+| # | Question | Decision |
+| --- | --- | --- |
+| 73 | Strategy for automating the canvas UI? | **Strategy 1 — "semantic mirror" (snapshot + action API).** The canvas has no DOM, so a live DOM overlay mirroring the widget registry is read-only (`pointer-events:none`), driven for inspection via `body[data-ui-mirror="on"]`; programmatic driving goes through the unconditionally-ship `window.__ui` v1 (`version`, `generation`, `snapshot()`, `get()`, `click()`, `setChecked()`, `select()`, `setText()`, `bounds()`, `cssBounds()`, `tooltip()`). Ships **active in production**, no env gate (same posture as `window.game`) — single-player, no server authority. Test IDs are structural `{scene}.{kind}.{slug}` (e.g. `MetaScene.button.start-run`); loop rows use domain IDs (`boxes.slot.3`). All 7 milestones M0–M6 complete, all specs green. Supersedes the earlier "canvas is unautomatable" problem. |
+| 74 | Stop after M6, or continue to M7/M8 / Strategy 2? | **Stop — Strategy 1 is done (2026-12-31).** E2E: 19 passed / 1 conditional skip; unit: 753 passed / 0. The mirror + `window.__ui` satisfy inspection and JS-driving needs. M7 (clickable `?ui=1` overlay, native `getByTestId().click()`) and M8 (CI coverage guard, perf/flake audits) left optional/unstarted; Strategy 2 (real DOM widgets) not pursued — reserved only if the read-only mirror ever blocks a test that needs real DOM input. |
+
 ### Still open
 
 | # | Question | Where it lives |
