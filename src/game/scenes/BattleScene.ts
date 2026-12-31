@@ -11,9 +11,11 @@
  */
 
 import Phaser from 'phaser'
+import { sweepScene } from '../ui/test-registry'
 import { THEME, colorHex, hexColor, setTheme, elementColor } from '../ui/theme'
 import { initThemes, getActiveTheme } from '../../core/themes'
 import { uiText, makePanel, makeSubpanel, makeButton, makeBadge } from '../ui/widgets'
+import { tagInteractive } from '../ui/test-registry'
 import { createInlineCombatLog, CombatLogPanel } from '../ui/panels/combat-log'
 import type { Button } from '../ui/widgets'
 import { STONE_BG_KEY, createStoneTextures } from '../ui/textures'
@@ -145,7 +147,10 @@ export class BattleScene extends Phaser.Scene {
       }
     }
     document.addEventListener('visibilitychange', this.visibilityHandler)
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.teardownTicker())
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.teardownTicker()
+      sweepScene(this.sys.settings.key)
+    })
     this.events.once(Phaser.Scenes.Events.DESTROY, () => this.teardownTicker())
 
     // Phaser 4 keeps settings.data when a scene is restarted without a data
@@ -545,6 +550,7 @@ export class BattleScene extends Phaser.Scene {
       if (sideOk && !actor.ko) {
         card.setSize(w, CARD_H)
         card.setInteractive({ useHandCursor: true })
+        tagInteractive(this, card, 'battle.player.' + actor.id)
         card.on('pointerdown', () => this.onPickTarget(actor.id))
       }
     }
@@ -553,6 +559,7 @@ export class BattleScene extends Phaser.Scene {
     if (!isPlayer && !actor.ko) {
       card.setSize(w, CARD_H)
       card.setInteractive({ useHandCursor: false })
+      tagInteractive(this, card, 'battle.enemy.' + actor.id)
       card.on('pointerover', () => this.showEnemyStatsTooltip(actor, card))
       card.on('pointerout', () => hideTooltip(this))
     }

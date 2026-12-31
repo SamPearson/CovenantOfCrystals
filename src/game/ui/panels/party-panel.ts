@@ -1,6 +1,7 @@
 import { Panel } from './panel'
 import { THEME } from '../theme'
 import { uiText, makeSubpanel } from '../widgets'
+import { tagInteractive, register, unregister } from '../test-registry'
 import { attachTooltip } from '../tooltip'
 import { durabilityLabel, truncate, roleLabel, elementLabel } from '../format'
 import { getProfile, mutate } from '../../../core/store'
@@ -64,6 +65,7 @@ export class PartyPanel extends Panel {
         )
         cell.setInteractive({ useHandCursor: true })
         attachTooltip(this.scene, cell, () => characterTooltip(charId))
+        tagInteractive(this.scene, cell, `party.cell.${charId}`)
         cell.on('pointerdown', () => {
           this.selected = this.selected === charId ? null : charId
           this.refresh()
@@ -73,6 +75,7 @@ export class PartyPanel extends Panel {
         // Name text added AFTER cell so it renders on top and receives clicks
         const nameText = uiText(this.scene, cx, cardsY + 72, truncate(c.name, 12), { size: 'md' }, content).setOrigin(0.5, 0)
         nameText.setInteractive({ useHandCursor: true })
+        tagInteractive(this.scene, nameText, `party.name.${charId}`)
         nameText.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
           pointer.event?.stopPropagation()
           this.editCharacterName(charId)
@@ -173,10 +176,35 @@ export class PartyPanel extends Panel {
     document.body.appendChild(input)
     input.focus()
     input.select()
+    register(
+      {
+        id: 'party-panel.text.edit-name',
+        kind: 'text',
+        label: 'Character Name',
+        sceneKey: this.scene.sys.settings.key,
+        getText: () => input.value,
+        setText: (value: string) => {
+          input.value = value
+          // Single submit trigger: the panel's keydown(Enter) listener already
+          // fires submit. Dispatching change/blur too would submit twice and
+          // the second remove() throws NotFoundError (programmatic setText).
+          input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+        },
+      },
+      undefined,
+    )
 
+    const remove = () => {
+      if (input.isConnected) input.remove()
+      unregister('party-panel.text.edit-name')
+    }
+
+    let submitted = false
     const submit = () => {
+      if (submitted) return
+      submitted = true
       const name = input.value.trim()
-      input.remove()
+      remove()
       if (name && name !== ch.name) {
         mutate((p) => { p.characters[charId].name = name })
         this.refresh()
@@ -185,7 +213,7 @@ export class PartyPanel extends Panel {
 
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') submit()
-      if (e.key === 'Escape') { input.remove() }
+      if (e.key === 'Escape') { remove() }
     })
     input.addEventListener('blur', submit)
   }

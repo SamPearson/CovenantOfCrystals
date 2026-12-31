@@ -9,6 +9,7 @@ import { isInParty, isPartyFull, addToParty } from '../../../core/party'
 import { getClass } from '../../../core'
 import type { TooltipLine } from '../../../core/tooltips'
 import { buildCharacterDetail } from './character-detail'
+import { tagInteractive } from '../test-registry'
 
 function characterTooltip(charId: string): TooltipLine[] {
   const profile = getProfile()
@@ -123,6 +124,7 @@ export class BoxesPanel extends Panel {
             this.selected = this.selected === charId ? null : charId
             this.refresh()
           })
+        tagInteractive(this.scene, cell, `boxes.cell.${charId}`)
         if (isSelected) cell.setFillStyle(THEME.colors.selected)
       }
     }

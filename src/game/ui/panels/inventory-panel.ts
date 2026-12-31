@@ -1,6 +1,7 @@
 import { Panel } from './panel'
 import { THEME } from '../theme'
 import { uiText, makeSubpanel, makeBadge } from '../widgets'
+import { tagInteractive } from '../test-registry'
 import { attachTooltip } from '../tooltip'
 import { durabilityLabel, itemTypeLabel } from '../format'
 import { getProfile } from '../../../core/store'
@@ -33,6 +34,7 @@ export class InventoryPanel extends Panel {
       const hit = this.scene.add.rectangle(pad, gy, colW, rowH, 0x000000, 0)
       hit.setOrigin(0)
       hit.setInteractive({ useHandCursor: false })
+      tagInteractive(this.scene, hit, `inventory.row.${g.id}`)
       content.add(hit)
       attachTooltip(this.scene, hit, () => describeItem(item, { equippedBy: onChar }))
       uiText(
@@ -66,6 +68,7 @@ export class InventoryPanel extends Panel {
       hit.setOrigin(0)
       hit.setInteractive({ useHandCursor: false })
       content.add(hit)
+      tagInteractive(this.scene, hit, `inventory.row.${entry.itemId}`)
       attachTooltip(this.scene, hit, () => describeItem(item))
       uiText(this.scene, itemsX + 8, iy + 6, item.name, { size: 'sm' }, content)
       uiText(

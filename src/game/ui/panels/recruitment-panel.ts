@@ -1,6 +1,7 @@
 import { Panel } from './panel'
 import { THEME } from '../theme'
 import { uiText, makeButton, makeSubpanel, type Button } from '../widgets'
+import { tagInteractive } from '../test-registry'
 import { attachTooltip } from '../tooltip'
 import { roleLabel, elementLabel, statList, statLabel, durabilityLabel } from '../format'
 import { getProfile, mutate } from '../../../core/store'
@@ -81,6 +82,7 @@ export class RecruitmentPanel extends Panel {
       const hit = this.scene.add.rectangle(pad + listW / 2, ry + rowH / 2, listW, rowH, 0x000000, 0)
       hit.setInteractive({ useHandCursor: true })
       attachTooltip(this.scene, hit, () => characterTooltip(offer.id))
+      tagInteractive(this.scene, hit, `recruit.row.${offer.id}`)
       hit.on('pointerdown', () => {
         this.selected = this.selected === offer.id ? null : offer.id
         this.refresh()
@@ -148,8 +150,9 @@ export class RecruitmentPanel extends Panel {
             const hit = this.scene.add.rectangle(detailX + 60, startY + i * 18 + 8, detailW - 60, 16, 0x000000, 0)
             hit.setOrigin(0, 0)
             hit.setInteractive({ useHandCursor: false })
-            content.add(hit)
-            attachTooltip(this.scene, hit, () => describeSkill(skill, { stats }, {}))
+             content.add(hit)
+             tagInteractive(this.scene, hit, `recruit.skill.${entry.skillId}`)
+             attachTooltip(this.scene, hit, () => describeSkill(skill, { stats }, {}))
           }
         }
       }

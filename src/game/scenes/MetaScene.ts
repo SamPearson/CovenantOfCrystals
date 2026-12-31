@@ -1,4 +1,5 @@
 import Phaser from 'phaser'
+import { sweepScene } from '../ui/test-registry'
 import { THEME, colorHex, setTheme } from '../ui/theme'
 import { initThemes, getActiveTheme, themesEqual, subscribeThemes } from '../../core/themes'
 import { uiText, makeButton, makeDropdown, type Button, type Dropdown, type DropdownOption } from '../ui/widgets'
@@ -119,6 +120,7 @@ export class MetaScene extends Phaser.Scene {
       letterSpacing: 2,
     })
     this.headerGold = uiText(this, width - THEME.spacing.pad, 8, '', {
+      testId: 'MetaScene.text.header-gold',
       size: 'md',
       color: THEME.colors.gold,
       family: 'display',
@@ -137,7 +139,7 @@ export class MetaScene extends Phaser.Scene {
       8,
       'Start Run',
       () => this.scene.start('RunScene'),
-      { width: 150, height: 32 },
+      { width: 150, height: 32, testId: 'MetaScene.button.start-run' },
     )
     makeButton(
       this,
@@ -246,6 +248,7 @@ export class MetaScene extends Phaser.Scene {
     this.themeTimer = null
     this.fullscreenUnsubscribe?.()
     this.fullscreenUnsubscribe = null
+    sweepScene(this.sys.settings.key)
   }
 
   private syncFullscreenButton(): void {

@@ -2,6 +2,7 @@ import Phaser from 'phaser'
 import { Panel } from './panel'
 import { THEME } from '../theme'
 import { uiText, makeButton, makeSubpanel, type Button } from '../widgets'
+import { tagInteractive } from '../test-registry'
 import { attachTooltip } from '../tooltip'
 import { durabilityLabel, itemTypeLabel, truncate } from '../format'
 import { getProfile, mutate } from '../../../core/store'
@@ -58,6 +59,7 @@ export class ShopPanel extends Panel {
       hit.setOrigin(0)
       hit.setInteractive({ useHandCursor: false })
       content.add(hit)
+      tagInteractive(this.scene, hit, `shop.buy.${item.id}`)
       attachTooltip(this.scene, hit, () => describeItem(item))
       uiText(
         this.scene,
@@ -181,6 +183,7 @@ export class ShopPanel extends Panel {
       hit.setOrigin(0)
       hit.setInteractive({ useHandCursor: false })
       content.add(hit)
+      tagInteractive(this.scene, hit, `shop.sell-gear.${g.id}`)
       attachTooltip(this.scene, hit, () => describeItem(item, { equippedBy: onChar }))
       const name = uiText(
         this.scene,
@@ -238,6 +241,7 @@ export class ShopPanel extends Panel {
       hit.setOrigin(0)
       hit.setInteractive({ useHandCursor: false })
       content.add(hit)
+      tagInteractive(this.scene, hit, `shop.sell-item.${itemId}`)
       attachTooltip(this.scene, hit, () => describeItem(item))
       uiText(
         this.scene,
