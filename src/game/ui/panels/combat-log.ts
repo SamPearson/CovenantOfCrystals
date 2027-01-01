@@ -18,6 +18,8 @@ interface CombatLogConfig {
   height: number
   entries: BattleLogEntry[]
   onClose: () => void
+  /** Open scrolled to the newest entries instead of the top (in-fight review). */
+  startAtEnd?: boolean
 }
 
 export class CombatLogPanel {
@@ -65,6 +67,7 @@ export class CombatLogPanel {
     }, { width: 80, height: 32, fontSize: 'sm' }, this.container)
 
     this.render()
+    if (config.startAtEnd) this.scrollRegion.scrollToEnd()
   }
 
   private createModeToggle(scene: Phaser.Scene, x: number, y: number): void {
@@ -321,8 +324,18 @@ export function createInlineCombatLog(
 
   const pad = 8
   const innerW = viewportW - pad * 2 - 8
+  const viewH = height - 26
+
+  // Follow the newest lines only while the reader is already at the bottom —
+  // otherwise every incoming entry would yank them back down mid-read.
+  let lastContentH = 0
+  function atBottom(): boolean {
+    const maxScroll = lastContentH - viewH
+    return maxScroll <= 0 || scrollRegion.scrollOffset() <= -maxScroll + 4
+  }
 
   function update(): void {
+    const follow = atBottom()
     scrollRegion.content.removeAll(true)
     const entries = logger.getEntries().slice(-maxEntries)
     let yy = 4
@@ -404,12 +417,12 @@ export function createInlineCombatLog(
     }
 
     scrollRegion.setContentHeight(yy)
-    // Auto-scroll to bottom
-    const contentH = scrollRegion.content.height || 0
-    const viewH = height - 26
-    if (contentH > viewH) {
-      scrollRegion.content.y = -(contentH - viewH)
-    }
+    lastContentH = yy
+    // Auto-scroll to the bottom (newest lines) only when following. `content.height`
+    // is always 0 on a Phaser container, so the height we just built is used
+    // instead — and the region must redraw its baked texture, hence scrollToEnd()
+    // rather than poking content.y directly (which never re-bakes).
+    if (follow) scrollRegion.scrollToEnd()
   }
 
   update()

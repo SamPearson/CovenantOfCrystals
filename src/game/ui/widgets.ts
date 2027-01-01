@@ -378,6 +378,12 @@ export interface ScrollRegion {
   /** Tells the region the full height of its content so it can clamp + size the thumb. */
   setContentHeight(height: number): void
   /**
+   * Scrolls to the bottom of the content (newest lines for a log). Phaser
+   * containers report `height === 0`, so callers must pass the height they
+   * built via `setContentHeight` first — this reads the stored value.
+   */
+  scrollToEnd(): void
+  /**
    * Interactive transparent rect covering the viewport (top stack of `container`).
    * Content children are baked into the viewport texture and never receive pointer
    * events, so hover tooltips listen here and map positions with `worldToContentY`.
@@ -430,7 +436,9 @@ export function makeScrollRegion(
     .setRounded(4)
   const highlight = scene.add.rectangle(w / 2, 1.5, w - 10, 1, t.borderLight, 0.16)
 
-  // Content container for rendering (invisible, used as texture source)
+  // Content container for rendering. In non-interactive mode we hide it so
+  // Phaser doesn't draw it *alongside* the baked texture — we only want the
+  // texture to contribute the visual content.
   const content = scene.add.container(0, 0)
   content.visible = false
 
@@ -461,7 +469,13 @@ export function makeScrollRegion(
 
   function redraw(): void {
     tex.clear()
+    // The content container is kept hidden so it doesn't render alongside the
+    // baked texture. Temporarily show it while baking so Phaser actually
+    // captures the children into the texture.
+    const wasVisible = content.visible
+    content.visible = true
     tex.draw(content)
+    content.visible = wasVisible
     tex.render()
   }
 
@@ -635,6 +649,10 @@ export function makeScrollRegion(
     setContentHeight(height: number) {
       contentH = height
       setScroll(scrollY)
+    },
+    scrollToEnd() {
+      // Negative overshoot clamps to the bottom via clampY().
+      setScroll(-contentH)
     },
     destroy() {
       container.destroy(true)

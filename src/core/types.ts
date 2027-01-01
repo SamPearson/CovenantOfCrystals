@@ -323,6 +323,26 @@ export interface RunNode {
   gold?: number
 }
 
+/**
+ * One fight's retained combat log, captured as the run progresses so the
+ * end-of-run screen can review ANY fight, not just the last one (the
+ * `BattleState` of earlier fights is discarded with its scene).
+ *
+ * Session-only: records live in the store module (never on `SaveFile`), so
+ * they are lost on a mid-run reload — `RunResult.battleLog` still covers the
+ * final fight in that case.
+ */
+export interface FightLogRecord {
+  /** 1-based fight number within the run. */
+  fight: number
+  /** Map node index the fight occurred at. */
+  nodeIndex: number
+  nodeType: RunNodeType
+  /** Enemy names in the squad — used for the fight selector's label. */
+  enemies: string[]
+  entries: BattleLogEntry[]
+}
+
 export interface RunResult {
   status: 'won' | 'lost' | 'abandoned'
   survivors: string[]
@@ -334,6 +354,8 @@ export interface RunResult {
   xpGained: Record<string, number>
   /** Structured combat log entries from the final battle (for post-battle review). */
   battleLog?: BattleLogEntry[]
+  /** Every fight of this run, in order (session-only; see `FightLogRecord`). */
+  fightLogs?: FightLogRecord[]
 }
 
 /**

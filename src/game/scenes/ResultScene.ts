@@ -17,16 +17,17 @@ import Phaser from 'phaser'
 import { sweepScene } from '../ui/test-registry'
 import { THEME, setTheme } from '../ui/theme'
 import { initThemes, getActiveTheme } from '../../core/themes'
-import { uiText, makePanel, makeButton } from '../ui/widgets'
+import { uiText, makePanel, makeButton, makeDropdown, type DropdownOption } from '../ui/widgets'
 import { tagInteractive } from '../ui/test-registry'
 import { attachTooltip } from '../ui/tooltip'
+import { truncate } from '../ui/format'
 import { STONE_BG_KEY, createStoneTextures } from '../ui/textures'
 import { initStore, getProfile } from '../../core/store'
 import { getItem } from '../../core/data'
 import { findGearById } from '../../core/inventory'
 import { describeItem, type TooltipLine } from '../../core/tooltips'
 import { CombatLogPanel } from '../ui/panels/combat-log'
-import type { ItemDef, RunResult } from '../../core/types'
+import type { BattleLogEntry, FightLogRecord, ItemDef, RunNodeType, RunResult } from '../../core/types'
 
 /** Data ResultScene accepts from RunScene at run-end. */
 export interface ResultSceneData {
@@ -54,6 +55,25 @@ function statusColor(status: RunResult['status']): string {
     default:
       return THEME.colors.warn
   }
+}
+
+const NODE_TYPE_LABEL: Record<RunNodeType, string> = {
+  battle: 'Battle',
+  elite: 'Elite',
+  rest: 'Rest',
+  boss: 'Boss',
+}
+
+/** Dropdown label for one retained fight, e.g. "Fight 3 — Elite vs Slime +2". */
+function fightLabel(fight: FightLogRecord): string {
+  const type = NODE_TYPE_LABEL[fight.nodeType] ?? 'Battle'
+  const enemies =
+    fight.enemies.length === 0
+      ? 'unknown foes'
+      : fight.enemies.length === 1
+        ? fight.enemies[0]!
+        : `${fight.enemies[0]} +${fight.enemies.length - 1}`
+  return truncate(`Fight ${fight.fight} \u2014 ${type} vs ${enemies}`, 34)
 }
 
 export class ResultScene extends Phaser.Scene {
@@ -150,21 +170,28 @@ export class ResultScene extends Phaser.Scene {
       uiText(this, cx, y, 'The party was wiped out.', { size: 'sm', color: THEME.colors.bad }, undefined)
     }
 
-    // Combat log button (only show if battle log is available from final battle)
-    if (result.battleLog && result.battleLog.length > 0) {
-      makeButton(this, PANEL_X + 32, PANEL_Y + PANEL_H - 56, 'View Combat Log', () => {
-        const panel = new CombatLogPanel({
-          scene: this,
-          parent: this.add.container(0, 0),
-          x: (this.scale.width - 700) / 2,
-          y: (this.scale.height - 500) / 2,
-          width: 700,
-          height: 500,
-          entries: result.battleLog!,
-          onClose: () => panel.destroy(),
-        })
-        panel.container.setDepth(1000)
-      }, { width: 160, height: 40 })
+    // Fight selector: review the combat log of ANY fight in the run. Placed at
+    // the panel's top-right so the dropdown list (opens downward) has room.
+    // Falls back to the final battle's log when older fights weren't retained
+    // (e.g. the run was finished after a mid-run reload).
+    const fights = result.fightLogs ?? []
+    const legacyLog = result.battleLog && result.battleLog.length > 0 ? result.battleLog : null
+    if (fights.length > 0 || legacyLog) {
+      const options: DropdownOption[] = fights.map((fight) => ({
+        label: fightLabel(fight),
+        onClick: () => this.openLogPanel(fight.entries),
+      }))
+      if (fights.length === 0 && legacyLog) {
+        options.push({ label: 'Final battle', onClick: () => this.openLogPanel(legacyLog) })
+      }
+      makeDropdown(
+        this,
+        PANEL_X + PANEL_W - 32 - 240,
+        PANEL_Y + 22,
+        'View Combat Log',
+        options,
+        { width: 240, height: 36, dropdownWidth: 260, fontSize: 'sm', testId: 'result.fight-log' },
+      )
     }
 
     makeButton(this, PANEL_X + PANEL_W - 360, PANEL_Y + PANEL_H - 56, 'New Run', () => this.scene.start('RunScene'), {
@@ -179,6 +206,21 @@ export class ResultScene extends Phaser.Scene {
       () => this.scene.start('MetaScene'),
       { width: 160, height: 40 },
     )
+  }
+
+  /** Opens the combat log panel as a modal over the summary (top of stack). */
+  private openLogPanel(entries: BattleLogEntry[]): void {
+    const panel = new CombatLogPanel({
+      scene: this,
+      parent: this.add.container(0, 0),
+      x: (this.scale.width - 700) / 2,
+      y: (this.scale.height - 500) / 2,
+      width: 700,
+      height: 500,
+      entries,
+      onClose: () => panel.destroy(),
+    })
+    panel.container.setDepth(1000)
   }
 
   /** Item/gear names kept from the run, each with a tooltip. */
