@@ -5,7 +5,7 @@
  * Stage 2 swaps the persistence behind `save.service.ts` for a mock API.
  */
 
-import type { SaveFile, PlayerProfile, ActiveRun, RunResult, PlayerAiPresetId } from './types'
+import type { SaveFile, PlayerProfile, ActiveRun, RunResult, PlayerAiPresetId, FightLogRecord } from './types'
 import type { BattleResult } from './combat/types'
 import {
   loadActiveProfile,
@@ -38,6 +38,21 @@ type Listener = () => void
 
 let current: SaveFile
 let listeners = new Set<Listener>()
+
+/**
+ * Combat logs of the fights fought in the current run, in order — retained so
+ * the end-of-run screen can review any fight, not just the last one.
+ *
+ * Session-only by design: never part of `SaveFile`, so no save bloat and a
+ * mid-run reload only loses earlier fights' logs (`RunResult.battleLog` still
+ * covers the final fight). Cleared when a run starts or the profile switches.
+ */
+let fightLogs: FightLogRecord[] = []
+
+/** The current run's retained fight logs (live reference; cleared on new run). */
+export function getFightLogs(): FightLogRecord[] {
+  return fightLogs
+}
 
 function notify(): void {
   for (const listener of listeners) listener()
@@ -130,6 +145,7 @@ export function startRun(partyIds: string[], length: number, seed: number, opts?
     run.loops = 0
   }
   current.activeRun = run
+  fightLogs = []
   saveProfile(current)
   notify()
   return run
@@ -143,13 +159,33 @@ export function startRun(partyIds: string[], length: number, seed: number, opts?
 export function resolveNode(battleResult: BattleResult): RunResult | null {
   const run = current.activeRun
   if (!run) throw new Error('No active run')
+  // Retain this fight's log for the end-of-run selector BEFORE the resolver
+  // advances the node (the record needs the node we just fought).
+  captureFightLog(run, battleResult)
   const result = resolveBattleResult(run, battleResult, current.profile)
   if (result) {
+    // Run over: hand every retained fight log to the result screen.
+    result.fightLogs = fightLogs
+    fightLogs = []
     onRunEnd(profileStats(result.status))
   }
   saveProfile(current)
   notify()
   return result
+}
+
+/** Appends one fought battle's log to the session buffer (skips empty logs). */
+function captureFightLog(run: ActiveRun, battleResult: BattleResult): void {
+  if (battleResult.log.length === 0) return
+  const node = run.nodes[run.currentNodeIndex]
+  if (!node) return
+  fightLogs.push({
+    fight: fightLogs.length + 1,
+    nodeIndex: node.index,
+    nodeType: node.type,
+    enemies: (node.enemySquad ?? []).map((e) => e.name),
+    entries: battleResult.log,
+  })
 }
 
 /** Resolves a rest node (heal/MP restore, no-op in P3) + checkpoint. */
@@ -174,6 +210,10 @@ export function abandonRun(): RunResult {
     current.profile,
   )
   if (!result) throw new Error('Failed to resolve abandoned run')
+  // Hand the fights fought so far to the result screen (the synthetic
+  // abandoned "battle" itself has no log, so nothing is captured for it).
+  result.fightLogs = fightLogs
+  fightLogs = []
   onRunEnd(profileStats(result.status))
   saveProfile(current)
   notify()
@@ -496,6 +536,7 @@ export function unequipItem(characterId: string, slot: 'weapon' | 'armor'): Item
 export function resetStore(): void {
   current = undefined as unknown as SaveFile
   listeners = new Set()
+  fightLogs = []
 }
 
 // ---------------------------------------------------------------------------
@@ -510,6 +551,7 @@ export function switchProfile(profileId: string): SaveFile {
   const save = loadProfile(profileId)
   if (!save) throw new Error(`Profile not found: ${profileId}`)
   current = save
+  fightLogs = []
   setActiveProfileId(profileId)
   seedMetaStock()
   notify()

@@ -102,6 +102,19 @@ export class BattleScene extends Phaser.Scene {
   private seedLabel!: Phaser.GameObjects.Text
   private inlineLog: ReturnType<typeof createInlineCombatLog> | null = null
 
+  /**
+   * Combat-log modal state. While open, combat is PAUSED: `pump()`/`dispatch()`
+   * bail out, the pending turn task is cancelled, and a full-screen backdrop
+   * swallows pointer input (Phaser's `topOnly` hit-testing delivers to the
+   * top-most object only, so nothing beneath the backdrop can be clicked).
+   */
+  private paused = false
+  private logModal: {
+    layer: Phaser.GameObjects.Container
+    backdrop: Phaser.GameObjects.Rectangle
+    panel: CombatLogPanel
+  } | null = null
+
   private enemyCardsX!: number
   private enemyRowY!: number
   private partyCardsX!: number
@@ -136,6 +149,10 @@ export class BattleScene extends Phaser.Scene {
 
     // M5 — rAF-independent wall-clock ticker. Drives turn pacing so the battle
     // keeps resolving while the tab is hidden (Phaser's own clock pauses on blur).
+    // Scenes are reused across restarts, so clear any modal/pause left over
+    // from a previous battle of this instance.
+    this.paused = false
+    this.logModal = null
     this.ticker = createTicker()
     this.ticker.start()
     this.visibilityHandler = () => {
@@ -244,8 +261,10 @@ export class BattleScene extends Phaser.Scene {
       15,
     )
 
-    // Button to open full combat log panel
-    makeButton(this, LOG_PANEL_X + LOG_PANEL_W - 90, actionY + 4, 'Full Log', () => {
+    // Button to open full combat log panel. Placed left of the inline log's
+    // Simple/Advanced toggle (which sits at the header's right edge) — the old
+    // position covered that toggle completely.
+    makeButton(this, LOG_PANEL_X + 46, actionY + 4, 'Full Log', () => {
       this.openFullCombatLog()
     }, { width: 80, height: 24, fontSize: 'xs' }, this.root)
   }
@@ -280,6 +299,7 @@ export class BattleScene extends Phaser.Scene {
    * enemy turns fire after a short delay so the pacing is readable.
    */
   private pump(): void {
+    if (this.paused) return
     if (this.battle.over) {
       this.showResult()
       return
@@ -336,6 +356,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private dispatch(action: BattleAction): void {
+    if (this.paused) return
     if (!this.currentActorId || this.battle.over) return
     const snap = snapshotVitals(this.battle)
     // M7 — snapshot player actor items before the action resolves so we can
@@ -931,19 +952,60 @@ export class BattleScene extends Phaser.Scene {
     this.inlineLog?.update()
   }
 
-  /** Opens the full combat log panel overlay. */
+  /**
+   * Opens the full combat log panel as a modal and PAUSES combat until it is
+   * closed: the pending turn task is cancelled, `pump()`/`dispatch()` refuse to
+   * advance, and a full-screen backdrop blocks pointer input to the battle UI.
+   *
+   * The modal lives in its own scene-level container instead of `root`:
+   * `renderCards()` destroys and re-appends the cards on every render pass, and
+   * container children draw in insertion order (depth is a no-op inside a
+   * container) — so anything inside `root` would end up COVERED by the next
+   * turn's cards. A container added to the scene after `root` always draws
+   * above it.
+   */
   private openFullCombatLog(): void {
+    if (this.logModal || this.battle.over) return
+    this.paused = true
+    this.pendingTask?.cancel()
+    this.pendingTask = null
+
+    const layer = this.add.container(0, 0).setDepth(1000)
+    const backdrop = this.add
+      .rectangle(0, 0, this.scale.width, this.scale.height, 0x000000, 0.55)
+      .setOrigin(0)
+      .setInteractive({ useHandCursor: false })
+    // Registered so the UI-coverage walk sees it (inert: clicks on the
+    // backdrop do nothing — only Close resumes combat).
+    tagInteractive(this, backdrop, 'log backdrop')
+    layer.add(backdrop)
+
     const panel = new CombatLogPanel({
       scene: this,
-      parent: this.root,
+      parent: layer,
       x: (this.scale.width - 700) / 2,
       y: (this.scale.height - 500) / 2,
       width: 700,
       height: 500,
       entries: this.battle.logger.getEntries(),
-      onClose: () => panel.destroy(),
+      startAtEnd: true,
+      onClose: () => this.closeFullCombatLog(),
     })
-    panel.container.setDepth(1000)
+
+    this.logModal = { layer, backdrop, panel }
+  }
+
+  /** Closes the combat log modal and resumes the battle. */
+  private closeFullCombatLog(): void {
+    const modal = this.logModal
+    if (!modal) return
+    this.logModal = null
+    modal.panel.destroy()
+    modal.layer.destroy(true)
+    this.paused = false
+    // Re-derive the current actor: this reschedules a cancelled enemy/script
+    // delay, or re-renders the action buttons for a waiting manual turn.
+    this.pump()
   }
 
   // ---------------------------------------------------------------- floats
@@ -1070,6 +1132,10 @@ export class BattleScene extends Phaser.Scene {
     this.pendingTask?.cancel()
     this.resultTask?.cancel()
     this.resultTick?.cancel()
+    // The scene instance is reused on restart — drop modal state so a stale
+    // `paused` flag can't freeze the next battle.
+    this.logModal = null
+    this.paused = false
     if (this.visibilityHandler) {
       document.removeEventListener('visibilitychange', this.visibilityHandler)
       this.visibilityHandler = undefined

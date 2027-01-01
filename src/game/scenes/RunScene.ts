@@ -31,6 +31,7 @@ import {
   initStore,
   getProfile,
   getActiveRun,
+  getFightLogs,
   startRun,
   resolveNode,
   resolveRest,
@@ -564,6 +565,8 @@ export class RunScene extends Phaser.Scene {
       itemsBanked: [],
       gearBanked: [],
       xpGained: {},
+      // Fights fought before this edge-case run end (no battle resolved here).
+      fightLogs: getFightLogs(),
     }
   }
 

@@ -7,6 +7,7 @@ import {
   mutate,
   resetStore,
   getActiveRun,
+  getFightLogs,
   startRun,
   resolveNode,
   resolveRest,
@@ -33,6 +34,7 @@ import { equipGear } from './equip'
 import { addToParty } from './party'
 import { addCharacterToBox } from './boxes'
 import { BOX_COUNT, PARTY_SIZE } from './types'
+import type { BattleLogEntry } from './types'
 import { createRng } from './rng/rng'
 import type { BattleResult, BattleResultStatus } from './combat/types'
 import { setBackend, MemoryBackend, createDefaultBackend, getBackend } from './storage'
@@ -184,6 +186,18 @@ function battleResult(status: BattleResultStatus, survivors: string[]): BattleRe
   return { status, survivors, koIds: [], xpAwarded: {}, drops: [], log: [] }
 }
 
+/** A battle result carrying `logLen` synthetic log entries (marker: "log-entry-"). */
+function battleResultWithLog(status: BattleResultStatus, survivors: string[], logLen: number): BattleResult {
+  const log: BattleLogEntry[] = Array.from({ length: logLen }, (_, i) => ({
+    id: i,
+    turn: i + 1,
+    text: `log-entry-${i}`,
+    simple: `log-entry-${i}`,
+    advanced: `log-entry-${i}`,
+  }))
+  return { status, survivors, koIds: [], xpAwarded: {}, drops: [], log }
+}
+
 describe('run actions (Phase 3 M6)', () => {
   describe('startRun', () => {
     it('starts an active run with the party snapshot and length', () => {
@@ -275,6 +289,66 @@ describe('run actions (Phase 3 M6)', () => {
       expect(result.status).toBe('abandoned')
       expect(getProfile().stats.losses).toBe(1)
       expect(getActiveRun()?.status).toBe('abandoned')
+    })
+  })
+
+  describe('fight log retention (end-of-run review)', () => {
+    it('retains every fought battle and hands them to the RunResult', () => {
+      const party = seedParty(3)
+      const run = startRun(party, 3, 42)
+
+      // Node 0 — battle: run continues.
+      expect(resolveNode(battleResultWithLog('won', party, 3))).toBeNull()
+
+      // Node 1 — battle or rest, depending on generation.
+      const node1 = run.nodes[1]!
+      if (node1.type === 'rest') {
+        resolveRest()
+      } else {
+        expect(resolveNode(battleResultWithLog('won', party, 2))).toBeNull()
+      }
+      const expectedFights = node1.type === 'rest' ? 2 : 3
+
+      // Node 2 — boss: run ends, all retained logs travel on the result.
+      const result = resolveNode(battleResultWithLog('won', party, 7))
+      expect(result?.status).toBe('won')
+
+      const fights = result?.fightLogs ?? []
+      expect(fights).toHaveLength(expectedFights)
+      expect(fights[0]).toMatchObject({ fight: 1, nodeIndex: 0, nodeType: 'battle' })
+      expect(fights[0]!.entries).toHaveLength(3)
+      expect(fights[0]!.enemies).toEqual(run.nodes[0]!.enemySquad?.map((e) => e.name))
+      expect(fights.at(-1)!.entries).toHaveLength(7)
+      expect(fights.at(-1)!.nodeType).toBe('boss')
+      // The buffer is handed off, not shared with the next run.
+      expect(getFightLogs()).toHaveLength(0)
+    })
+
+    it('keeps fight logs out of the save file (session-only)', () => {
+      const party = seedParty(3)
+      startRun(party, 3, 42)
+      resolveNode(battleResultWithLog('won', party, 3))
+      expect(getFightLogs()).toHaveLength(1)
+      expect(JSON.stringify(getSave())).not.toContain('log-entry-')
+    })
+
+    it('clears retained logs when a new run starts', () => {
+      const party = seedParty(3)
+      startRun(party, 3, 42)
+      resolveNode(battleResultWithLog('won', party, 3))
+      expect(getFightLogs()).toHaveLength(1)
+      startRun(party, 3, 43)
+      expect(getFightLogs()).toHaveLength(0)
+    })
+
+    it('hands fights fought so far to an abandoned run result', () => {
+      const party = seedParty(3)
+      startRun(party, 5, 42)
+      resolveNode(battleResultWithLog('won', party, 3))
+      resolveNode(battleResultWithLog('won', party, 2))
+      const result = abandonRun()
+      expect(result.fightLogs).toHaveLength(2)
+      expect(getFightLogs()).toHaveLength(0)
     })
   })
 
